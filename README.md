@@ -180,6 +180,12 @@ agrupados por seção:
 
 ### Formas de pagamento e venda a prazo
 - Formas: **DINHEIRO, PIX, DÉBITO, CRÉDITO e VENDA A PRAZO**.
+- **F5** abre a escolha de forma em dois passos:
+  1. **Forma** — 5 cartões grandes (Dinheiro, PIX, Débito, Crédito, A Prazo), navegáveis
+     com **1 a 5** e setas, com atalho “+ forma” para dividir o pagamento;
+  2. **Valor** — teclado grande, restante em destaque e campos específicos da forma
+     (valor recebido e troco no dinheiro, ID do PIX, parcelas no crédito, cliente e
+     vencimento na venda a prazo).
 - Pagamento dividido com total, já pago, restante e troco grandes e sempre visíveis.
 - Dinheiro: valor recebido, teclado grande, atalhos (exato, R$ 10, 20, 50, 100, 200) e
   troco calculado somente sobre a parte em dinheiro; nunca negativo.
@@ -187,6 +193,10 @@ agrupados por seção:
 - Venda a prazo exige cliente (cadastro na hora), vencimento e parcelas opcionais.
 - Limite de crédito do cliente validado transacionalmente no backend.
 - `sale_payments` guarda forma, valor, valor recebido, troco, parcelas e identificação.
+- **Ponto de encaixe do gateway**: `frontend/src/lib/payment-gateway.ts` define a interface
+  `PaymentGateway`. Hoje a implementação é `manualGateway` (registro pelo operador, **sem
+  chamada externa**); para integrar um adquirente real basta criar outra implementação e
+  trocá-la em `setPaymentGateway`.
 - Fiado **não entra no caixa** até ser recebido. A tela **Fiados** lista contas em aberto,
   atrasadas e pagas, e permite dar baixa com forma de pagamento; recebimentos em dinheiro
   entram no caixa, os demais ficam registrados no histórico da sessão.
