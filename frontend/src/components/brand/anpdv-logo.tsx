@@ -72,7 +72,7 @@ export function AnpdvLogo({
             onDark ? "text-white" : "text-foreground",
           )}
         >
-          <span className={onDark ? "text-emerald-400" : "text-emerald-700"}>AN</span>
+          <span className={onDark ? "text-emerald-400" : "text-primary"}>AN</span>
           PDV
         </p>
         {showDeveloper ? (

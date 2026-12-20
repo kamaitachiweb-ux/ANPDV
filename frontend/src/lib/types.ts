@@ -50,6 +50,31 @@ export interface Product {
   updatedAt: string;
 }
 
+export interface StockOverview {
+  productCount: number;
+  totalQuantity: number;
+  costValueCents: number;
+  retailValueCents: number;
+  potentialMarginCents: number;
+  marginPercent: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  movementsToday: {
+    total: number;
+    entries: number;
+    exits: number;
+  };
+  lowStock: Array<{
+    id: string;
+    name: string;
+    sku: string;
+    stock: number;
+    minStock: number;
+    costCents: number;
+    priceCents: number;
+  }>;
+}
+
 export interface CashMovement {
   id: string;
   type: "SANGRIA" | "REFORCO" | "VENDA" | "ESTORNO_VENDA" | "RECEBIMENTO_FIADO";

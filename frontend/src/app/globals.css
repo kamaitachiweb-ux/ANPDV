@@ -48,6 +48,59 @@
   --warning: #b45309;
 }
 
+/* Tema escuro: superfícies escuras, textos claros e o mesmo verde de marca. */
+[data-theme="escuro"] {
+  --background: #0b1120;
+  --foreground: #e5e7eb;
+  --card: #111827;
+  --card-foreground: #e5e7eb;
+  --primary: #10b981;
+  --primary-foreground: #04231a;
+  --secondary: #1f2937;
+  --secondary-foreground: #e5e7eb;
+  --muted: #1b2434;
+  --muted-foreground: #9ca3af;
+  --accent: #064e3b;
+  --accent-foreground: #6ee7b7;
+  --destructive: #f87171;
+  --border: #263243;
+  --input: #334155;
+  --ring: #34d399;
+  --sidebar: #020617;
+  --sidebar-foreground: #e2e8f0;
+  --success: #34d399;
+  --warning: #fbbf24;
+}
+
+/* Alto contraste: fundo branco, texto preto e bordas reforçadas. */
+[data-theme="alto-contraste"] {
+  --background: #ffffff;
+  --foreground: #000000;
+  --card: #ffffff;
+  --card-foreground: #000000;
+  --primary: #065f46;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f4f6;
+  --secondary-foreground: #000000;
+  --muted: #f3f4f6;
+  --muted-foreground: #1f2937;
+  --accent: #d1fae5;
+  --accent-foreground: #064e3b;
+  --destructive: #991b1b;
+  --border: #111827;
+  --input: #111827;
+  --ring: #047857;
+  --sidebar: #0b1324;
+  --sidebar-foreground: #ffffff;
+  --success: #065f46;
+  --warning: #92400e;
+}
+
+[data-theme="alto-contraste"] :focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
 * {
   border-color: var(--border);
 }
@@ -76,6 +129,70 @@ h3 {
     border-color 160ms ease,
     box-shadow 160ms ease,
     transform 160ms ease;
+}
+
+/* Etiquetas de status com contraste correto nos três temas. */
+.chip-emerald {
+  background: #ecfdf5;
+  color: #047857;
+}
+.chip-amber {
+  background: #fffbeb;
+  color: #b45309;
+}
+.chip-sky {
+  background: #f0f9ff;
+  color: #0369a1;
+}
+.chip-red {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+.chip-zinc {
+  background: #f4f4f5;
+  color: #52525b;
+}
+
+[data-theme="escuro"] .chip-emerald {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+}
+[data-theme="escuro"] .chip-amber {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fcd34d;
+}
+[data-theme="escuro"] .chip-sky {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+}
+[data-theme="escuro"] .chip-red {
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+}
+[data-theme="escuro"] .chip-zinc {
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
+
+[data-theme="alto-contraste"] .chip-emerald {
+  background: #d1fae5;
+  color: #064e3b;
+}
+[data-theme="alto-contraste"] .chip-amber {
+  background: #fef3c7;
+  color: #78350f;
+}
+[data-theme="alto-contraste"] .chip-sky {
+  background: #e0f2fe;
+  color: #075985;
+}
+[data-theme="alto-contraste"] .chip-red {
+  background: #fee2e2;
+  color: #7f1d1d;
+}
+[data-theme="alto-contraste"] .chip-zinc {
+  background: #e5e7eb;
+  color: #18181b;
 }
 .card-elevated-hover:hover {
   border-color: #d1d5db;

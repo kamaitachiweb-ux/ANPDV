@@ -5,15 +5,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import useSWR from "swr";
 import {
+  BarChart3,
+  Boxes,
   ChevronRight,
   CircleDollarSign,
   ClipboardList,
+  CreditCard,
+  FileText,
+  HandCoins,
   Info,
   LayoutDashboard,
   LogOut,
   Menu,
-  PackageSearch,
-  Receipt,
   ScanBarcode,
   Settings,
   Store,
@@ -24,64 +27,86 @@ import {
   X,
 } from "lucide-react";
 import { AnpdvLogo } from "@/components/brand/anpdv-logo";
+import { ThemeSwitcher } from "@/components/theme-switcher";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { BRAND } from "@/lib/brand";
 import { formatBRL, getInitials, roleLabel } from "@/lib/format";
-import { isSalesRole, isStockRole } from "@/lib/permissions";
+import {
+  canManageFinance,
+  canManageTeam,
+  canSeeFiscal,
+  canSeeReports,
+  isSalesRole,
+  isStockRole,
+} from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import type { CashSummary } from "@/lib/types";
-
-const allRoles = ["ADMIN", "GERENTE", "VENDEDOR", "ESTOQUE"];
-const salesRoles = ["ADMIN", "GERENTE", "VENDEDOR"];
 
 const navGroups = [
   {
     label: "Operação",
     items: [
-      { href: "/", label: "Visão geral", icon: LayoutDashboard, roles: allRoles },
-      { href: "/pdv", label: "PDV", icon: ScanBarcode, roles: salesRoles },
-      { href: "/vendas", label: "Vendas", icon: Receipt, roles: salesRoles },
-      { href: "/caixa", label: "Caixa", icon: Wallet, roles: salesRoles },
+      { href: "/", label: "Dashboard", icon: LayoutDashboard, visible: () => true },
+      { href: "/pdv", label: "Vendas (PDV)", icon: ScanBarcode, visible: isSalesRole },
+      { href: "/caixa", label: "Caixa", icon: Wallet, visible: isSalesRole },
     ],
   },
   {
     label: "Cadastros",
     items: [
-      { href: "/produtos", label: "Produtos", icon: Store, roles: allRoles },
-      { href: "/clientes", label: "Clientes", icon: UserRound, roles: salesRoles },
-      { href: "/fornecedores", label: "Fornecedores", icon: Truck, roles: allRoles },
+      { href: "/produtos", label: "Produtos", icon: Store, visible: () => true },
+      { href: "/estoque", label: "Estoque", icon: Boxes, visible: () => true },
+      {
+        href: "/compras",
+        label: "Entrada de Mercadorias",
+        icon: ClipboardList,
+        visible: () => true,
+      },
+      { href: "/clientes", label: "Clientes", icon: UserRound, visible: isSalesRole },
+      { href: "/fornecedores", label: "Fornecedores", icon: Truck, visible: () => true },
     ],
   },
   {
-    label: "Estoque e compras",
+    label: "Financeiro",
     items: [
-      { href: "/movimentacoes", label: "Movimentações", icon: PackageSearch, roles: allRoles },
-      { href: "/compras", label: "Compras", icon: ClipboardList, roles: allRoles },
+      {
+        href: "/contas-a-pagar",
+        label: "Contas a Pagar",
+        icon: CreditCard,
+        visible: canManageFinance,
+      },
+      {
+        href: "/contas-a-receber",
+        label: "Contas a Receber",
+        icon: HandCoins,
+        visible: isSalesRole,
+      },
+      { href: "/notas-fiscais", label: "Notas Fiscais", icon: FileText, visible: canSeeFiscal },
     ],
   },
   {
     label: "Gestão",
     items: [
-      { href: "/usuarios", label: "Funcionários", icon: Users, roles: ["ADMIN"] },
-      { href: "/configuracoes", label: "Configurações", icon: Settings, roles: ["ADMIN"] },
-      { href: "/sobre", label: "Sobre o ANPDV", icon: Info, roles: allRoles },
+      { href: "/relatorios", label: "Relatórios", icon: BarChart3, visible: canSeeReports },
+      { href: "/usuarios", label: "Funcionários", icon: Users, visible: canManageTeam },
+      { href: "/configuracoes", label: "Configurações", icon: Settings, visible: canManageTeam },
     ],
   },
 ];
 
 const salesMobileNav = [
-  { href: "/", label: "Painel", icon: LayoutDashboard },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/pdv", label: "PDV", icon: ScanBarcode },
-  { href: "/vendas", label: "Vendas", icon: Receipt },
   { href: "/caixa", label: "Caixa", icon: Wallet },
+  { href: "/clientes", label: "Clientes", icon: UserRound },
 ];
 
 const stockMobileNav = [
-  { href: "/", label: "Painel", icon: LayoutDashboard },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/produtos", label: "Produtos", icon: Store },
-  { href: "/movimentacoes", label: "Estoque", icon: PackageSearch },
-  { href: "/compras", label: "Compras", icon: ClipboardList },
+  { href: "/estoque", label: "Estoque", icon: Boxes },
+  { href: "/compras", label: "Entrada", icon: ClipboardList },
 ];
 
 function isActive(pathname: string, href: string) {
@@ -121,7 +146,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => item.roles.includes(user.role)),
+      items: group.items.filter((item) => item.visible(user.role)),
     }))
     .filter((group) => group.items.length > 0);
 
@@ -146,7 +171,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             Estabelecimento
           </span>
-          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+          <span className="chip-emerald rounded-full px-2 py-0.5 text-[10px] font-semibold">
             {company.subscriptionStatus === "ACTIVE"
               ? "Ativa"
               : company.subscriptionStatus === "TRIAL"
@@ -176,7 +201,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition",
                       active
                         ? "bg-emerald-50 font-semibold text-emerald-800"
-                        : "font-medium text-slate-600 hover:bg-muted hover:text-foreground",
+                        : "font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
                     {active ? (
@@ -184,15 +209,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     ) : null}
                     <item.icon
                       className={cn(
-                        "size-[18px]",
+                        "size-[18px] shrink-0",
                         active
                           ? "text-emerald-700"
-                          : "text-slate-400 group-hover:text-slate-600",
+                          : "text-muted-foreground group-hover:text-foreground",
                       )}
                     />
-                    {item.label}
+                    <span className="truncate">{item.label}</span>
                     {active ? (
-                      <span className="ml-auto size-1.5 rounded-full bg-emerald-500" />
+                      <span className="ml-auto size-1.5 shrink-0 rounded-full bg-emerald-500" />
                     ) : null}
                   </Link>
                 );
@@ -221,7 +246,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className={cn(
                   "size-2 rounded-full",
                   cashPending
-                    ? "bg-slate-400"
+                    ? "bg-zinc-400"
                     : cash?.session.status === "ABERTO"
                       ? "bg-emerald-500"
                       : "bg-amber-500",
@@ -237,7 +262,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ? "Consultando caixa"
                   : `Caixa ${cash?.session.status === "ABERTO" ? "aberto" : "fechado"}`}
               </p>
-              <ChevronRight className="ml-auto size-3.5 text-slate-400" />
+              <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
             </div>
             {cash?.session.status === "ABERTO" ? (
               <p className="mt-1.5 flex items-center gap-1 text-sm font-bold tabular-nums text-emerald-900">
@@ -263,12 +288,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="text-xs font-semibold text-foreground">Entrada de mercadorias</p>
               <p className="text-[10px] text-muted-foreground">Lançar nota de compra</p>
             </div>
-            <ChevronRight className="ml-auto size-3.5 text-slate-400" />
+            <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
           </Link>
         ) : null}
       </div>
 
       <div className="border-t border-border p-3">
+        <ThemeSwitcher className="mb-2 w-full justify-between" />
         <div className="flex items-center gap-3 rounded-xl p-2">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800">
             {getInitials(user.name)}
@@ -287,7 +313,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <LogOut className="size-4" />
           </button>
         </div>
-        <p className="mt-1 px-2 text-center text-[9px] leading-relaxed text-muted-foreground/70">
+        <Link
+          href="/sobre"
+          onClick={() => setMobileOpen(false)}
+          className="mt-1 flex items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-[10px] font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
+        >
+          <Info className="size-3" />
+          Sobre o ANPDV
+        </Link>
+        <p className="mt-0.5 px-2 text-center text-[9px] leading-relaxed text-muted-foreground/70">
           {BRAND.name} — Desenvolvido pela {BRAND.developer}
         </p>
       </div>

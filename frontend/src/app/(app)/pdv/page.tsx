@@ -15,6 +15,7 @@ import {
   Minus,
   Package,
   Plus,
+  ReceiptText,
   ScanBarcode,
   Search,
   ShoppingCart,
@@ -562,6 +563,16 @@ export default function PdvPage() {
             >
               {soundEnabled ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
             </button>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
+            >
+              <Link href="/vendas">
+                <ReceiptText className="size-4" /> Vendas
+              </Link>
+            </Button>
             <Button
               asChild
               variant="outline"

@@ -1,11 +1,17 @@
 import { Router } from "express";
+import type { Prisma } from "../../generated/prisma/client.js";
 import { prisma } from "../../lib/prisma.js";
 import { asyncHandler } from "../../lib/http.js";
 import { pagination, parse } from "../../lib/validation.js";
 import { ApiError, notFound } from "../../lib/errors.js";
 import { requireRole } from "../../middleware/auth.js";
 import { recordAudit, clientIp } from "../../services/audit.js";
-import { endOfDateSaoPaulo, startOfDateSaoPaulo } from "../../lib/dates.js";
+import {
+  endOfDateSaoPaulo,
+  endOfTodaySaoPaulo,
+  startOfDateSaoPaulo,
+  startOfTodaySaoPaulo,
+} from "../../lib/dates.js";
 import {
   movementTotalCostCents,
   roundQuantity,
@@ -22,6 +28,97 @@ import {
 export const stockRouter = Router();
 
 const stockRoles = requireRole("ADMIN", "GERENTE", "ESTOQUE");
+
+stockRouter.get(
+  "/overview",
+  asyncHandler(async (req, res) => {
+    const auth = req.auth!;
+    const from = startOfTodaySaoPaulo();
+    const to = endOfTodaySaoPaulo();
+
+    const [totals] = await prisma.$queryRaw<
+      Array<{
+        productCount: number;
+        totalQuantity: Prisma.Decimal;
+        costValueCents: Prisma.Decimal;
+        retailValueCents: Prisma.Decimal;
+        lowStockCount: number;
+        outOfStockCount: number;
+      }>
+    >`
+      SELECT
+        COUNT(*)::int AS "productCount",
+        COALESCE(SUM(p.stock), 0)::numeric AS "totalQuantity",
+        COALESCE(SUM(p.stock * p."costCents"), 0)::numeric AS "costValueCents",
+        COALESCE(SUM(p.stock * p."priceCents"), 0)::numeric AS "retailValueCents",
+        COUNT(*) FILTER (WHERE p.stock <= p."minStock")::int AS "lowStockCount",
+        COUNT(*) FILTER (WHERE p.stock <= 0)::int AS "outOfStockCount"
+      FROM "Product" p
+      WHERE p."companyId" = ${auth.companyId} AND p.active = true
+    `;
+
+    const [movementsToday, lowStock] = await Promise.all([
+      prisma.stockMovement.groupBy({
+        by: ["type"],
+        where: { companyId: auth.companyId, createdAt: { gte: from, lte: to } },
+        _count: { _all: true },
+      }),
+      prisma.product.findMany({
+        where: {
+          companyId: auth.companyId,
+          active: true,
+          stock: { lte: prisma.product.fields.minStock },
+        },
+        orderBy: { stock: "asc" },
+        take: 8,
+        select: {
+          id: true,
+          name: true,
+          sku: true,
+          stock: true,
+          minStock: true,
+          costCents: true,
+          priceCents: true,
+        },
+      }),
+    ]);
+
+    const costValueCents = Math.round(Number(totals.costValueCents));
+    const retailValueCents = Math.round(Number(totals.retailValueCents));
+    const potentialMarginCents = retailValueCents - costValueCents;
+
+    const movementCount = (type: string) =>
+      movementsToday.find((movement) => movement.type === type)?._count._all ?? 0;
+
+    res.json({
+      data: {
+        productCount: totals.productCount,
+        totalQuantity: toQuantity(totals.totalQuantity),
+        costValueCents,
+        retailValueCents,
+        potentialMarginCents,
+        marginPercent:
+          retailValueCents > 0
+            ? Math.round((potentialMarginCents / retailValueCents) * 1000) / 10
+            : 0,
+        lowStockCount: totals.lowStockCount,
+        outOfStockCount: totals.outOfStockCount,
+        movementsToday: {
+          total: movementsToday.reduce((acc, movement) => acc + movement._count._all, 0),
+          entries:
+            movementCount("ENTRADA") +
+            movementCount("ENTRADA_AVULSA") +
+            movementCount("ESTORNO_VENDA"),
+          exits: movementCount("SAIDA") + movementCount("BAIXA") + movementCount("VENDA"),
+        },
+        lowStock: lowStock.map((product) => ({
+          ...product,
+          stock: toQuantity(product.stock),
+        })),
+      },
+    });
+  }),
+);
 
 stockRouter.get(
   "/movements",

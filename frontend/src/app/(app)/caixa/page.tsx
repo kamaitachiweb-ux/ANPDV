@@ -568,8 +568,13 @@ export default function CashPage() {
               <Loader2 className="size-4 animate-spin" /> Carregando histórico...
             </div>
           ) : historyList.length === 0 ? (
-            <div className="px-5 py-10 text-center text-sm text-muted-foreground">
-              Nenhum caixa encontrado com os filtros atuais.
+            <div className="flex flex-col items-center justify-center px-5 py-10 text-center">
+              <p className="text-sm text-muted-foreground">
+                Nenhum caixa encontrado com os filtros atuais.
+              </p>
+              <Button className="mt-4" onClick={() => setOpenCash(true)}>
+                <CircleDollarSign className="size-4" /> Abrir meu caixa
+              </Button>
             </div>
           ) : (
             <Table>

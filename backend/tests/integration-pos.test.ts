@@ -1247,3 +1247,31 @@ describe("PDV: troco, pagamento dividido, fiado e fechamento", () => {
     expect(crossCompany.status).toBe(404);
   });
 });
+
+describe("Resumo de estoque", () => {
+  it("agrega o estoque da empresa sem misturar outras empresas", async () => {
+    const own = await request(app)
+      .get("/api/stock/overview")
+      .set(bearer(managerToken));
+    expect(own.status, JSON.stringify(own.body)).toBe(200);
+    expect(own.body.data.productCount).toBeGreaterThanOrEqual(2);
+    expect(own.body.data.costValueCents).toBeGreaterThan(0);
+    expect(own.body.data.retailValueCents).toBeGreaterThanOrEqual(
+      own.body.data.costValueCents,
+    );
+    expect(own.body.data.potentialMarginCents).toBe(
+      own.body.data.retailValueCents - own.body.data.costValueCents,
+    );
+    expect(typeof own.body.data.marginPercent).toBe("number");
+    expect(Array.isArray(own.body.data.lowStock)).toBe(true);
+    expect(own.body.data.movementsToday.total).toBeGreaterThanOrEqual(0);
+
+    const other = await request(app)
+      .get("/api/stock/overview")
+      .set(bearer(companyBToken));
+    expect(other.status, JSON.stringify(other.body)).toBe(200);
+    expect(other.body.data.productCount).toBe(1);
+    expect(other.body.data.costValueCents).toBe(1_500);
+    expect(other.body.data.retailValueCents).toBe(3_885);
+  });
+});

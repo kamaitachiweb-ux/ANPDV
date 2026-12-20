@@ -53,6 +53,11 @@ frontend/
   src/app/(app)/caixa         # caixa atual, movimentações e histórico
   src/app/(app)/vendas        # histórico, detalhe, cancelamento e cupom
   src/app/(app)/clientes      # cadastro, limite, histórico e fiados do cliente
+  src/app/(app)/estoque       # visão de estoque, reposição e valor da mercadoria
+  src/app/(app)/contas-a-receber # contas a receber (fiado) com baixa no caixa
+  src/app/(app)/contas-a-pagar  # contas a pagar (Etapa 2)
+  src/app/(app)/notas-fiscais   # emissão fiscal (Etapa 4)
+  src/app/(app)/relatorios      # relatórios e gráficos (Etapa 3)
   src/app/(app)/produtos      # catálogo, custo médio e ajuste de estoque
   src/app/(app)/produtos/importar # prévia e importação de produtos por CSV
   src/app/(app)/fornecedores  # cadastro e inativação de fornecedores
@@ -105,6 +110,29 @@ Empresa (código): `mercado-demo`
 O seed **não abre caixa** e inclui o fornecedor demo **Distribuidora Central**, além dos
 clientes demo **Maria Souza** e **João Lima** (com limite de crédito). Abra o caixa no
 sistema antes de vender.
+
+## Navegação e temas
+
+A sidebar (desktop) e o menu hambúrguer (mobile) trazem um item claro para cada módulo,
+agrupados por seção:
+
+| Seção | Itens | Perfis |
+| --- | --- | --- |
+| Operação | Dashboard, Vendas (PDV), Caixa | todos / ADMIN, GERENTE, VENDEDOR |
+| Cadastros | Produtos, Estoque, Entrada de Mercadorias, Clientes, Fornecedores | todos (Clientes só na operação comercial) |
+| Financeiro | Contas a Pagar, Contas a Receber, Notas Fiscais | gerência / operação comercial |
+| Gestão | Relatórios, Funcionários, Configurações | gerência / apenas ADMIN |
+
+- O menu é filtrado por cargo **e** o backend bloqueia as rotas correspondentes.
+- No mobile, a barra inferior traz os 4 acessos mais usados e o hambúrguer lista todos os
+  itens com o mesmo agrupamento.
+- Telas vazias têm mensagem amigável e botão de ação principal
+  (ex.: "Cadastrar primeiro produto", "Registrar venda a prazo").
+- **Três temas** de interface: **Claro**, **Escuro** e **Alto contraste**, com seletor no
+  rodapé da sidebar. A preferência fica salva no navegador e é aplicada antes da
+  hidratação, sem "flash" de tema.
+- Atalhos de teclado do PDV: **F10** busca de produto, **F4/F6** pagamento, **F8** remove
+  item, **+ / −** quantidade, **↑ ↓** seleção e **Esc** cancela.
 
 ## O que foi implementado
 
@@ -193,6 +221,9 @@ sistema antes de vender.
   duplicidades e relatório de erros por linha.
 - Cada movimentação guarda `user_id`, tipo, quantidade, custo unitário, custo total,
   saldo anterior/posterior e data.
+- `GET /api/stock/overview`: resumo real do estoque (produtos ativos, unidades, valor em
+  custo, valor de venda, margem potencial, itens abaixo do mínimo, sem estoque e
+  movimentações do dia), filtrado por `company_id` e com agregação em SQL parametrizado.
 
 ### Permissões
 - **VENDEDOR:** abre/fecha o próprio caixa, vende, vê apenas seus caixas e suas vendas;
@@ -278,7 +309,7 @@ npm test
 
 Os testes sobem um PostgreSQL embutido separado (porta 55432), aplicam todas as
 migrations em um banco novo, criam duas empresas e exercitam via HTTP. Atualmente são
-**40 testes** (29 de integração + 11 unitários).
+**41 testes** (30 de integração + 11 unitários).
 
 - login, refresh token e isolamento entre empresas;
 - bloqueio de venda sem caixa;

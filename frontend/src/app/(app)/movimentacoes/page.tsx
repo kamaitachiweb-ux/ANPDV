@@ -239,6 +239,11 @@ export default function StockMovementsPage() {
               <p className="text-sm text-muted-foreground">
                 Ajuste os filtros ou registre uma entrada/baixa.
               </p>
+              {canOperate ? (
+                <Button className="mt-4" onClick={() => openDialog("entry")}>
+                  <ArrowUpFromLine className="size-4" /> Registrar entrada
+                </Button>
+              ) : null}
             </div>
           ) : (
             <Table>

@@ -151,8 +151,8 @@ export default function CustomersPage() {
               Atualizar
             </Button>
             <Button variant="outline" asChild>
-              <Link href="/fiados">
-                <HandCoins className="size-4" /> Fiados
+              <Link href="/contas-a-receber">
+                <HandCoins className="size-4" /> Contas a Receber
               </Link>
             </Button>
             <Button onClick={openNew}>

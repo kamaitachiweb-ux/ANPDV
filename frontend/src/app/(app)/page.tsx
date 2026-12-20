@@ -79,11 +79,18 @@ export default function DashboardPage() {
               </Button>
             ) : null}
             {canSell ? (
-              <Button asChild>
-                <Link href="/pdv">
-                  <ScanBarcode className="size-4" /> Nova venda
-                </Link>
-              </Button>
+              <>
+                <Button variant="outline" asChild>
+                  <Link href="/vendas">
+                    <ReceiptText className="size-4" /> Histórico de vendas
+                  </Link>
+                </Button>
+                <Button asChild>
+                  <Link href="/pdv">
+                    <ScanBarcode className="size-4" /> Nova venda
+                  </Link>
+                </Button>
+              </>
             ) : (
               <Button asChild>
                 <Link href="/movimentacoes">
