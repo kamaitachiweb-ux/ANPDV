@@ -1,0 +1,20 @@
+{
+  "name": "sistema-estoque-vendas",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ERP/POS multiempresa - módulo de vendas (PDV) e caixa",
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "dev": "concurrently -n api,web -c blue,green \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "test": "npm --prefix backend run test",
+    "db:start": "npm --prefix backend run db:start",
+    "db:setup": "npm --prefix backend run setup",
+    "db:migrate": "npm --prefix backend run db:migrate",
+    "db:seed": "npm --prefix backend run db:seed",
+    "setup": "npm run install:all && npm --prefix backend run setup"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0"
+  }
+}

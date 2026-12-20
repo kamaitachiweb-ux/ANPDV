@@ -1,0 +1,29 @@
+# Dependências
+node_modules/
+dist/
+.next/
+out/
+coverage/
+
+# Ambiente
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Banco local embutido (desenvolvimento)
+.pgdata/
+.pgdata-test/
+.pg-ready
+
+# Backups locais
+backend/backups/
+backups/
+
+# Logs e sistema
+*.log
+.DS_Store
+Thumbs.db
+
+# Prisma gerado
+backend/src/generated/

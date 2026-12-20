@@ -1,0 +1,514 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Empresa (tenant). Toda consulta de negócio é filtrada por este id.
+model Company {
+  id     String  @id @default(cuid())
+  name   String
+  slug   String  @unique
+  document String?
+  email  String?
+  phone  String?
+
+  subscriptionStatus SubscriptionStatus @default(TRIAL)
+  trialEndsAt        DateTime?
+  subscriptionEndsAt DateTime?
+
+  /// Configuração de estoque: se false, venda acima do saldo é bloqueada.
+  allowNegativeStock Boolean @default(false)
+
+  /// Limite de desconto total da venda, por cargo (percentual inteiro).
+  sellerMaxDiscountPercent  Int @default(5)
+  managerMaxDiscountPercent Int @default(20)
+  adminMaxDiscountPercent   Int @default(100)
+
+  /// Sequencial de vendas por empresa.
+  saleSequence Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users          User[]
+  refreshTokens  RefreshToken[]
+  products       Product[]
+  stockMovements StockMovement[]
+  cashSessions   CashSession[]
+  cashMovements  CashMovement[]
+  sales          Sale[]
+  suppliers      Supplier[]
+  purchases      Purchase[]
+  customers      Customer[]
+  receivables    AccountReceivable[]
+  auditLogs      AuditLog[]
+
+  @@map("Company")
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+enum Role {
+  ADMIN
+  GERENTE
+  VENDEDOR
+  ESTOQUE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  companyId    String
+  name         String
+  email        String
+  passwordHash String
+  role         Role     @default(VENDEDOR)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  refreshTokens  RefreshToken[]
+  stockMovements StockMovement[]
+  cashSessions   CashSession[]
+  cashMovements  CashMovement[]
+  sales          Sale[]          @relation("SaleUser")
+  canceledSales  Sale[]          @relation("SaleCanceledBy")
+  purchases      Purchase[]      @relation("PurchaseUser")
+  canceledPurchases Purchase[]   @relation("PurchaseCanceledBy")
+  receivablesPaid AccountReceivable[] @relation("ReceivablePaidBy")
+  auditLogs      AuditLog[]
+
+  @@unique([companyId, email])
+  @@index([companyId, role])
+  @@map("User")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  companyId String
+  tokenHash String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("RefreshToken")
+}
+
+model Product {
+  id          String  @id @default(cuid())
+  companyId   String
+  name        String
+  sku         String
+  barcode     String?
+  category    String?
+  description String?
+  unit        String  @default("UN")
+  priceCents  Int
+  costCents   Int     @default(0)
+  /// Último custo de compra (usado para pré-preencher entradas).
+  lastCostCents Int   @default(0)
+  /// Quantidade pode ser decimal para produtos vendidos por peso.
+  stock       Float   @default(0)
+  minStock    Float   @default(0)
+  active      Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  saleItems      SaleItem[]
+  stockMovements StockMovement[]
+  purchaseItems  PurchaseItem[]
+
+  @@unique([companyId, sku])
+  @@unique([companyId, barcode])
+  @@index([companyId, name])
+  @@map("Product")
+}
+
+enum StockMovementType {
+  ENTRADA
+  ENTRADA_AVULSA
+  SAIDA
+  BAIXA
+  AJUSTE
+  VENDA
+  ESTORNO_VENDA
+  ESTORNO_COMPRA
+}
+
+model StockMovement {
+  id            String            @id @default(cuid())
+  companyId     String
+  productId     String
+  userId        String
+  type          StockMovementType
+  quantity      Float
+  previousStock Float
+  newStock      Float
+  unitCostCents Int               @default(0)
+  totalCostCents Int              @default(0)
+  reason        String?
+  saleId        String?
+  purchaseId    String?
+  createdAt     DateTime          @default(now())
+
+  company Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  product Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  sale    Sale?    @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  purchase Purchase? @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([companyId, userId, createdAt])
+  @@index([productId, createdAt])
+  @@map("StockMovement")
+}
+
+enum CashSessionStatus {
+  ABERTO
+  FECHADO
+}
+
+model CashSession {
+  id                 String            @id @default(cuid())
+  companyId          String
+  userId             String
+  status             CashSessionStatus @default(ABERTO)
+  openingAmountCents Int
+  openedAt           DateTime          @default(now())
+  closedAt           DateTime?
+  expectedCashCents  Int?
+  countedCashCents   Int?
+  differenceCents    Int?
+  closingNotes       String?
+  /// Resumo imutável gravado no fechamento (formas de pagamento e totais).
+  closingSnapshot    Json?
+
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  movements CashMovement[]
+  sales     Sale[]
+
+  @@index([companyId, openedAt])
+  @@index([companyId, userId, status])
+  @@map("CashSession")
+}
+
+enum CashMovementType {
+  SANGRIA
+  REFORCO
+  VENDA
+  ESTORNO_VENDA
+  RECEBIMENTO_FIADO
+}
+
+model CashMovement {
+  id            String           @id @default(cuid())
+  companyId     String
+  cashSessionId String
+  userId        String
+  type          CashMovementType
+  /// Valor assinado em centavos: entradas positivas, saídas negativas.
+  amountCents   Int
+  /// Forma usada em recebimentos de fiado.
+  paymentMethod PaymentMethod?
+  reason        String?
+  saleId        String?
+  receivableId  String?
+  createdAt     DateTime         @default(now())
+
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  cashSession CashSession @relation(fields: [cashSessionId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  sale        Sale?       @relation(fields: [saleId], references: [id], onDelete: SetNull)
+  receivable  AccountReceivable? @relation(fields: [receivableId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([cashSessionId, type])
+  @@map("CashMovement")
+}
+
+enum SaleStatus {
+  CONCLUIDA
+  CANCELADA
+}
+
+enum PaymentMethod {
+  DINHEIRO
+  PIX
+  DEBITO
+  CREDITO
+  OUTRO
+  VENDA_A_PRAZO
+}
+
+model Sale {
+  id             String     @id @default(cuid())
+  companyId      String
+  number         Int
+  cashSessionId  String
+  userId         String
+  customerId     String?
+  status         SaleStatus @default(CONCLUIDA)
+
+  subtotalCents  Int
+  discountCents  Int
+  totalCents     Int
+  costTotalCents Int
+  profitCents    Int
+  changeCents    Int        @default(0)
+
+  /// Chave de idempotência enviada pelo PDV para evitar venda duplicada.
+  clientRequestId String?
+
+  canceledAt       DateTime?
+  canceledByUserId String?
+  cancelReason     String?
+
+  createdAt DateTime @default(now())
+
+  company    Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  cashSession CashSession   @relation(fields: [cashSessionId], references: [id], onDelete: Restrict)
+  user       User           @relation("SaleUser", fields: [userId], references: [id], onDelete: Restrict)
+  customer   Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  canceledBy User?          @relation("SaleCanceledBy", fields: [canceledByUserId], references: [id], onDelete: SetNull)
+  items      SaleItem[]
+  payments   SalePayment[]
+  movements  StockMovement[]
+  cashMovements CashMovement[]
+  receivable AccountReceivable?
+
+  @@unique([companyId, number])
+  @@unique([companyId, clientRequestId])
+  @@index([companyId, createdAt])
+  @@index([cashSessionId])
+  @@map("Sale")
+}
+
+model SaleItem {
+  id             String @id @default(cuid())
+  saleId         String
+  productId      String
+  productName    String
+  /// Pode ser decimal em produtos vendidos por peso.
+  quantity       Float
+  unitPriceCents Int
+  unitCostCents  Int
+  discountCents  Int    @default(0)
+  totalCents     Int
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([saleId])
+  @@index([productId])
+  @@map("SaleItem")
+}
+
+model SalePayment {
+  id          String        @id @default(cuid())
+  saleId      String
+  method      PaymentMethod
+  amountCents Int
+  /// Dinheiro entregue pelo cliente e troco devolvido.
+  receivedCents Int?
+  changeCents   Int        @default(0)
+  /// Parcelas para crédito/venda a prazo.
+  installments  Int?
+  /// Final do cartão, ID do PIX etc.
+  identification String?
+
+  sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+  @@map("SalePayment")
+}
+
+model Supplier {
+  id        String  @id @default(cuid())
+  companyId String
+  name      String
+  /// CNPJ/CPF normalizado (somente dígitos).
+  document  String?
+  phone     String?
+  email     String?
+  notes     String?
+  active    Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  purchases Purchase[]
+
+  @@unique([companyId, document])
+  @@index([companyId, name])
+  @@map("Supplier")
+}
+
+enum PurchaseStatus {
+  RASCUNHO
+  CONFIRMADA
+  CANCELADA
+}
+
+enum PurchasePaymentStatus {
+  PENDENTE
+  PAGO
+  CANCELADO
+}
+
+model Purchase {
+  id         String @id @default(cuid())
+  companyId  String
+  supplierId String
+  /// Número da nota (aceita letras).
+  number     String
+  serie      String @default("")
+
+  issueDate DateTime
+  entryDate DateTime @default(now())
+  dueDate   DateTime?
+
+  freightCents  Int @default(0)
+  discountCents Int @default(0)
+  totalCents    Int
+
+  notes  String?
+  status PurchaseStatus @default(RASCUNHO)
+
+  paymentStatus PurchasePaymentStatus @default(PENDENTE)
+  paidAt        DateTime?
+
+  userId String
+
+  confirmedAt      DateTime?
+  canceledAt       DateTime?
+  canceledByUserId String?
+  cancelReason     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  user       User     @relation("PurchaseUser", fields: [userId], references: [id], onDelete: Restrict)
+  canceledBy User?    @relation("PurchaseCanceledBy", fields: [canceledByUserId], references: [id], onDelete: SetNull)
+  items      PurchaseItem[]
+  stockMovements StockMovement[]
+
+  @@unique([companyId, supplierId, number, serie])
+  @@index([companyId, entryDate])
+  @@index([companyId, status])
+  @@map("Purchase")
+}
+
+model PurchaseItem {
+  id             String @id @default(cuid())
+  purchaseId     String
+  productId      String
+  productName    String
+  quantity       Float
+  unitCostCents  Int
+  totalCents     Int
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([purchaseId])
+  @@index([productId])
+  @@map("PurchaseItem")
+}
+
+model Customer {
+  id        String  @id @default(cuid())
+  companyId String
+  name      String
+  document  String?
+  phone     String?
+  email     String?
+  /// Limite de crédito para venda a prazo. null = sem limite definido.
+  creditLimitCents Int?
+  active    Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sales       Sale[]
+  receivables AccountReceivable[]
+
+  @@unique([companyId, document])
+  @@index([companyId, name])
+  @@map("Customer")
+}
+
+enum ReceivableStatus {
+  PENDENTE
+  PAGO
+  ATRASADO
+}
+
+model AccountReceivable {
+  id             String           @id @default(cuid())
+  companyId      String
+  customerId     String
+  saleId         String           @unique
+  amountCents    Int
+  dueDate        DateTime
+  status         ReceivableStatus @default(PENDENTE)
+  installments   Int              @default(1)
+  paidAt         DateTime?
+  paidByUserId   String?
+  paymentMethod  PaymentMethod?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  sale         Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  paidBy       User?         @relation("ReceivablePaidBy", fields: [paidByUserId], references: [id], onDelete: SetNull)
+  cashMovements CashMovement[]
+
+  @@index([companyId, status, dueDate])
+  @@index([customerId, status])
+  @@map("accounts_receivable")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  companyId String
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([companyId, entity, entityId])
+  @@map("AuditLog")
+}

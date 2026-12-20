@@ -1,0 +1,182 @@
+import { Router } from "express";
+import { prisma } from "../../lib/prisma.js";
+import { asyncHandler } from "../../lib/http.js";
+import { pagination, parse } from "../../lib/validation.js";
+import { badRequest, conflict, notFound } from "../../lib/errors.js";
+import { routeParam } from "../../lib/route-param.js";
+import { requireRole } from "../../middleware/auth.js";
+import { recordAudit, clientIp } from "../../services/audit.js";
+import {
+  createCustomerSchema,
+  listCustomersQuerySchema,
+  updateCustomerSchema,
+} from "./customers.schemas.js";
+
+export const customersRouter = Router();
+
+customersRouter.use(requireRole("ADMIN", "GERENTE", "VENDEDOR"));
+
+function normalizeDocument(value: string | null | undefined): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  const digits = value.replace(/\D/g, "");
+  if (digits.length === 0) return null;
+  if (digits.length !== 11 && digits.length !== 14) {
+    throw badRequest("CPF/CNPJ deve ter 11 ou 14 dígitos.", "DOCUMENTO_INVALIDO");
+  }
+  return digits;
+}
+
+customersRouter.get(
+  "/",
+  asyncHandler(async (req, res) => {
+    const auth = req.auth!;
+    const query = parse(listCustomersQuerySchema, req.query);
+    const { skip, take, page, pageSize } = pagination(query.page, query.pageSize);
+
+    const where = {
+      companyId: auth.companyId,
+      ...(query.active === "all" ? {} : { active: query.active === "true" }),
+      ...(query.q
+        ? {
+            OR: [
+              { name: { contains: query.q, mode: "insensitive" as const } },
+              { document: { contains: query.q.replace(/\D/g, "") } },
+              { phone: { contains: query.q, mode: "insensitive" as const } },
+            ],
+          }
+        : {}),
+    };
+
+    const [total, customers] = await Promise.all([
+      prisma.customer.count({ where }),
+      prisma.customer.findMany({
+        where,
+        orderBy: [{ active: "desc" }, { name: "asc" }],
+        skip,
+        take,
+      }),
+    ]);
+
+    const balances =
+      customers.length > 0
+        ? await prisma.accountReceivable.groupBy({
+            by: ["customerId"],
+            where: {
+              companyId: auth.companyId,
+              customerId: { in: customers.map((customer) => customer.id) },
+              status: { in: ["PENDENTE", "ATRASADO"] },
+            },
+            _sum: { amountCents: true },
+          })
+        : [];
+    const balanceMap = new Map(
+      balances.map((row) => [row.customerId, row._sum.amountCents ?? 0]),
+    );
+
+    res.json({
+      data: customers.map((customer) => {
+        const openBalanceCents = balanceMap.get(customer.id) ?? 0;
+        return {
+          ...customer,
+          openBalanceCents,
+          availableCreditCents:
+            customer.creditLimitCents === null
+              ? null
+              : Math.max(0, customer.creditLimitCents - openBalanceCents),
+        };
+      }),
+      meta: { total, page, pageSize },
+    });
+  }),
+);
+
+customersRouter.post(
+  "/",
+  asyncHandler(async (req, res) => {
+    const auth = req.auth!;
+    const input = parse(createCustomerSchema, req.body);
+    const document = normalizeDocument(input.document) ?? null;
+
+    if (document) {
+      const duplicate = await prisma.customer.findFirst({
+        where: { companyId: auth.companyId, document },
+      });
+      if (duplicate) throw conflict("Já existe um cliente com este CPF/CNPJ.", "CLIENTE_DUPLICADO");
+    }
+
+    const customer = await prisma.$transaction(async (tx) => {
+      const created = await tx.customer.create({
+        data: {
+          companyId: auth.companyId,
+          name: input.name,
+          document,
+          phone: input.phone ?? null,
+          email: input.email || null,
+          creditLimitCents: input.creditLimitCents ?? null,
+        },
+      });
+      await recordAudit(tx, {
+        companyId: auth.companyId,
+        userId: auth.userId,
+        action: "CLIENTE_CRIADO",
+        entity: "CUSTOMER",
+        entityId: created.id,
+        metadata: { name: created.name, document: created.document },
+        ip: clientIp(req),
+      });
+      return created;
+    });
+
+    res.status(201).json({ data: customer });
+  }),
+);
+
+customersRouter.patch(
+  "/:id",
+  asyncHandler(async (req, res) => {
+    const auth = req.auth!;
+    const id = routeParam(req.params, "id");
+    const input = parse(updateCustomerSchema, req.body);
+    const target = await prisma.customer.findFirst({
+      where: { id, companyId: auth.companyId },
+    });
+    if (!target) throw notFound("Cliente não encontrado.");
+
+    const document = normalizeDocument(input.document);
+    if (document) {
+      const duplicate = await prisma.customer.findFirst({
+        where: { companyId: auth.companyId, document, id: { not: target.id } },
+      });
+      if (duplicate) throw conflict("Já existe um cliente com este CPF/CNPJ.", "CLIENTE_DUPLICADO");
+    }
+
+    const customer = await prisma.$transaction(async (tx) => {
+      const updated = await tx.customer.update({
+        where: { id: target.id },
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(document !== undefined ? { document } : {}),
+          ...(input.phone !== undefined ? { phone: input.phone } : {}),
+          ...(input.email !== undefined ? { email: input.email || null } : {}),
+          ...(input.creditLimitCents !== undefined
+            ? { creditLimitCents: input.creditLimitCents }
+            : {}),
+          ...(input.active !== undefined ? { active: input.active } : {}),
+        },
+      });
+      await recordAudit(tx, {
+        companyId: auth.companyId,
+        userId: auth.userId,
+        action: "CLIENTE_ATUALIZADO",
+        entity: "CUSTOMER",
+        entityId: updated.id,
+        metadata: { name: updated.name, creditLimitCents: updated.creditLimitCents },
+        ip: clientIp(req),
+      });
+      return updated;
+    });
+
+    res.json({ data: customer });
+  }),
+);
