@@ -398,3 +398,20 @@ Em produção use um PostgreSQL gerenciado, segredos fortes, HTTPS e
 - Relatórios exportáveis (PDF/Excel), sangria com aprovação e turnos.
 - Rate limiting/login lockout e política de senha mais rígida.
 - Testes E2E de navegador (Playwright) e pipeline de CI/CD.
+
+## Licença e direitos
+
+**ANPDV é software proprietário da ANovaStudio. Todos os direitos reservados.**
+
+Este repositório existe para exibir o trabalho, recibir contribuições controladas e
+manter o histórico de versões. Não há licença open source: é proibido copiar, revender,
+modificar ou redistribuir o código sem autorização por escrito da ANovaStudio. Os dados
+de demonstração (empresa `mercado-demo` e usuários `admin@demo.com`, `gerente@demo.com`,
+`vendedor@demo.com` e `estoque@demo.com`) existem apenas para Ambiente local e devem ser
+trocados em qualquer instalação real.
+
+## Estrutura do repositório
+
+- `backend/` — API (Express + Prisma + PostgreSQL), migrations, seed e testes.
+- `frontend/` — interface (Next.js + React + Tailwind), componentes e telas.
+- `README.md` — documentação completa de instalação, recursos e testes.
