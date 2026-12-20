@@ -64,7 +64,22 @@ export const createSaleSchema = z.object({
 });
 
 export const cancelSaleSchema = z.object({
-  reason: z.string().trim().min(3, "Informe o motivo do cancelamento").max(300),
+  reason: z
+    .string()
+    .trim()
+    .min(10, "Informe um motivo com pelo menos 10 caracteres")
+    .max(300),
+});
+
+/** Descarte de uma venda ainda em andamento: não cria venda, apenas registra a auditoria. */
+export const discardSaleSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(10, "Informe um motivo com pelo menos 10 caracteres")
+    .max(300),
+  itemCount: z.number().int().min(0).max(500),
+  totalCents: z.number().int().min(0).max(100_000_000_000),
 });
 
 export const listSalesQuerySchema = z.object({

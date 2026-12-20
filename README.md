@@ -131,8 +131,9 @@ agrupados por seção:
 - **Três temas** de interface: **Claro**, **Escuro** e **Alto contraste**, com seletor no
   rodapé da sidebar. A preferência fica salva no navegador e é aplicada antes da
   hidratação, sem "flash" de tema.
-- Atalhos de teclado do PDV: **F10** busca de produto, **F4/F6** pagamento, **F8** remove
-  item, **+ / −** quantidade, **↑ ↓** seleção e **Esc** cancela.
+- Atalhos de teclado do PDV: **F5** abre o pagamento, **F8** exclui a venda, **F10** busca
+  produto, **+ / −** quantidade, **↑ ↓** seleção e **Esc** limpa o campo. Todos com
+  `preventDefault`, sem executar a ação padrão do navegador.
 
 ## O que foi implementado
 
@@ -150,16 +151,27 @@ agrupados por seção:
 
 ### PDV
 - Tela cheia, sem sidebar, com cabeçalho enxuto de operador, caixa e relógio.
-- Campo único de entrada rápida sempre focado, para leitor USB e formato
+- **Barra de código fixa no rodapé**, sempre com foco automático, para leitor USB e formato
   **quantidade\*código** (`5*789...`, `1,5*0045`). Quantidades decimais para peso.
 - **F10** abre modal de busca por nome, código, código de barras ou categoria, com
   navegação por ↑ ↓ e Enter. O `preventDefault` impede o menu padrão do navegador.
-- **F4/F6** abrem o pagamento, **F8** remove o item selecionado, **+/−** alteram a
-  quantidade e **Esc** fecha/cancela. Legenda fixa no rodapé.
+- **F5** abre o pagamento (F4/F6 continuam funcionando), **F8** exclui a venda,
+  **+/-** alteram a quantidade e **Esc** limpa o campo. Legenda fixa no rodapé.
+- Painel lateral com **SUBTOTAL, DESCONTO e TOTAL A PAGAR em fonte grande**, mais as cinco
+  formas de pagamento em botões grandes com a escolhida em destaque.
+- No celular, o total e o botão de pagamento ficam fixos acima da barra de código.
 - Carrinho com fonte e botões grandes, último item adicionado em destaque, seleção de
   item e confirmação antes de remover.
 - Desconto por item e na venda, com limite por cargo validado no backend.
 - Som curto opcional ao adicionar item, com botão para desligar.
+- Aviso de estoque baixo ao adicionar produto que ficar no limite mínimo.
+- **Venda em andamento guardada no navegador** por empresa e operador: sair do PDV e
+  voltar não perde o carrinho.
+- Ao finalizar: carrinho limpo, aviso rápido com total e troco (com ação para imprimir) e
+  foco já no campo de código para a próxima venda.
+- **F8** em venda em andamento exige motivo (mínimo de 10 caracteres) e grava a auditoria
+  `VENDA_DESCARTADA`; em venda já finalizada, exige **ADMIN** ou **GERENTE**, devolve o
+  estoque e mantém o registro no histórico com status `CANCELADA` e motivo.
 - Venda + itens + baixa de estoque + movimentações + caixa + conta a receber + auditoria
   na **mesma transação Prisma**. Qualquer falha desfaz tudo.
 - Preço/custo do produto são congelados no item da venda; `clientRequestId` evita
@@ -309,7 +321,7 @@ npm test
 
 Os testes sobem um PostgreSQL embutido separado (porta 55432), aplicam todas as
 migrations em um banco novo, criam duas empresas e exercitam via HTTP. Atualmente são
-**41 testes** (30 de integração + 11 unitários).
+**42 testes** (31 de integração + 11 unitários).
 
 - login, refresh token e isolamento entre empresas;
 - bloqueio de venda sem caixa;

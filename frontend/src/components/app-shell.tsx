@@ -17,8 +17,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
-  ScanBarcode,
   Settings,
+  ShoppingCart,
   Store,
   Truck,
   UserRound,
@@ -48,7 +48,7 @@ const navGroups = [
     label: "Operação",
     items: [
       { href: "/", label: "Dashboard", icon: LayoutDashboard, visible: () => true },
-      { href: "/pdv", label: "Vendas (PDV)", icon: ScanBarcode, visible: isSalesRole },
+      { href: "/pdv", label: "PDV", icon: ShoppingCart, visible: isSalesRole },
       { href: "/caixa", label: "Caixa", icon: Wallet, visible: isSalesRole },
     ],
   },
@@ -97,7 +97,7 @@ const navGroups = [
 
 const salesMobileNav = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/pdv", label: "PDV", icon: ScanBarcode },
+  { href: "/pdv", label: "PDV", icon: ShoppingCart },
   { href: "/caixa", label: "Caixa", icon: Wallet },
   { href: "/clientes", label: "Clientes", icon: UserRound },
 ];

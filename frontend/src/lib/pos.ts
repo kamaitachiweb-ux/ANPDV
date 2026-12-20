@@ -105,3 +105,41 @@ export function parseDiscountValue(type: DiscountType, input: string): number {
   const parsed = Number(input.replace(/[^\d]/g, ""));
   return Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 0;
 }
+
+/** Venda em andamento guardada no navegador, por empresa e operador. */
+export interface PendingSale {
+  cart: CartItem[];
+  discount: Discount;
+  savedAt: string;
+}
+
+export function pendingSaleKey(companyId: string, userId: string): string {
+  return `anpdv_pending_sale:${companyId}:${userId}`;
+}
+
+export function loadPendingSale(key: string): PendingSale | null {
+  if (typeof window === "undefined" || !key) return null;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PendingSale;
+    if (!parsed || !Array.isArray(parsed.cart)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function savePendingSale(key: string, pending: PendingSale): void {
+  if (typeof window === "undefined" || !key) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(pending));
+  } catch {
+    // Navegador sem espaço ou modo restrito: a venda segue em memória.
+  }
+}
+
+export function clearPendingSale(key: string): void {
+  if (typeof window === "undefined" || !key) return;
+  window.localStorage.removeItem(key);
+}

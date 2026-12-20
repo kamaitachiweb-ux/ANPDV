@@ -54,11 +54,13 @@ interface PaymentDialogProps {
   onOpenChange: (open: boolean) => void;
   totalCents: number;
   itemCount: number;
+  /** Forma de pagamento escolhida no painel do PDV (F5 abre já nessa forma). */
+  initialMethod?: PayMethod;
   submit: (payments: PaymentInput[], extra: PaymentExtra) => Promise<Sale>;
   onSuccess: (sale: Sale) => void;
 }
 
-type PayMethod = "DINHEIRO" | "PIX" | "DEBITO" | "CREDITO" | "VENDA_A_PRAZO";
+export type PayMethod = "DINHEIRO" | "PIX" | "DEBITO" | "CREDITO" | "VENDA_A_PRAZO";
 
 const methods: Array<{
   method: PayMethod;
@@ -86,6 +88,13 @@ const zeroAmounts = (): Record<PayMethod, number> => ({
   VENDA_A_PRAZO: 0,
 });
 
+/** Estado inicial: a forma escolhida no PDV já cobre o total da venda. */
+function initialAmounts(method: PayMethod, totalCents: number): Record<PayMethod, number> {
+  const amounts = zeroAmounts();
+  if (totalCents > 0) amounts[method] = totalCents;
+  return amounts;
+}
+
 type ActiveField = PayMethod | "DINHEIRO_RECEBIDO";
 
 function addDaysISO(days: number): string {
@@ -100,10 +109,13 @@ export function PaymentDialog({
   onOpenChange,
   totalCents,
   itemCount,
+  initialMethod = "DINHEIRO",
   submit,
   onSuccess,
 }: PaymentDialogProps) {
-  const [amounts, setAmounts] = useState<Record<PayMethod, number>>(zeroAmounts);
+  const [amounts, setAmounts] = useState<Record<PayMethod, number>>(() =>
+    initialAmounts(initialMethod, totalCents),
+  );
   const [meta, setMeta] = useState<
     Record<PayMethod, { installments: number; identification: string }>
   >({
@@ -115,7 +127,7 @@ export function PaymentDialog({
   });
   const [cashReceived, setCashReceived] = useState(0);
   const [receivedExplicit, setReceivedExplicit] = useState(false);
-  const [active, setActive] = useState<ActiveField>("DINHEIRO");
+  const [active, setActive] = useState<ActiveField>(initialMethod);
   const [submitting, setSubmitting] = useState(false);
 
   const [customerId, setCustomerId] = useState("");
@@ -128,7 +140,7 @@ export function PaymentDialog({
   );
 
   function resetPayment() {
-    setAmounts(zeroAmounts());
+    setAmounts(initialAmounts(initialMethod, totalCents));
     setMeta({
       DINHEIRO: { installments: 1, identification: "" },
       PIX: { installments: 1, identification: "" },
@@ -138,7 +150,7 @@ export function PaymentDialog({
     });
     setCashReceived(0);
     setReceivedExplicit(false);
-    setActive("DINHEIRO");
+    setActive(initialMethod);
     setCustomerId("");
     setDueDate(addDaysISO(30));
     setSubmitting(false);
@@ -195,9 +207,19 @@ export function PaymentDialog({
 
   function selectMethod(method: PayMethod) {
     setActive(method);
-    if (amounts[method] === 0 && remaining > 0) {
-      setAmounts((current) => ({ ...current, [method]: remaining }));
-    }
+    setAmounts((current) => {
+      if (current[method] > 0) return current;
+      const applied = methods.reduce((acc, item) => acc + current[item.method], 0);
+      const left = totalCents - applied;
+      if (left < 0) return current;
+      if (left > 0) {
+        return { ...current, [method]: current[method] + left };
+      }
+      // O total já está coberto por outra forma: o valor migra para a nova.
+      const next = zeroAmounts();
+      next[method] = applied;
+      return next;
+    });
   }
 
   function applyRemaining(method: PayMethod) {
@@ -297,13 +319,50 @@ export function PaymentDialog({
           onOpenChange(next);
         }}
       >
-        <DialogContent className="max-w-5xl p-0">
+        <DialogContent
+          className="max-w-5xl p-0"
+          onKeyDown={(event) => {
+            const target = event.target as HTMLElement | null;
+            const typing =
+              target &&
+              (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
+            if (typing) return;
+
+            const index = Number(event.key);
+            if (Number.isInteger(index) && index >= 1 && index <= methods.length) {
+              event.preventDefault();
+              selectMethod(methods[index - 1].method);
+              return;
+            }
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              const currentIndex = methods.findIndex((item) => item.method === active);
+              const nextIndex =
+                event.key === "ArrowDown"
+                  ? Math.min(methods.length - 1, currentIndex + 1)
+                  : Math.max(0, currentIndex - 1);
+              selectMethod(methods[nextIndex].method);
+            }
+          }}
+        >
           <div className="border-b border-border px-6 pb-4 pt-6">
             <DialogHeader>
               <DialogTitle className="text-xl">Pagamento da venda</DialogTitle>
               <DialogDescription>
                 {itemCount} item(ns) · dinheiro, PIX, cartão ou venda a prazo
               </DialogDescription>
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                {methods.map((item, index) => (
+                  <span
+                    key={item.method}
+                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 px-1.5 py-0.5"
+                  >
+                    <kbd className="font-bold text-foreground">{index + 1}</kbd>
+                    {item.label}
+                  </span>
+                ))}
+                <span>↑ ↓ para alternar</span>
+              </p>
             </DialogHeader>
 
             <div className="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-4">

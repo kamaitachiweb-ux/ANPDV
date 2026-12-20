@@ -5,10 +5,16 @@ import { pagination, parse } from "../../lib/validation.js";
 import { requireRole } from "../../middleware/auth.js";
 import { routeParam } from "../../lib/route-param.js";
 import { clientIp } from "../../services/audit.js";
-import { cancelSaleSchema, createSaleSchema, listSalesQuerySchema } from "./sales.schemas.js";
+import {
+  cancelSaleSchema,
+  createSaleSchema,
+  discardSaleSchema,
+  listSalesQuerySchema,
+} from "./sales.schemas.js";
 import {
   cancelSale,
   createSale,
+  discardSale,
   getSaleDetail,
   listSales,
   saleDetailInclude,
@@ -110,6 +116,27 @@ salesRouter.post(
       }
       throw error;
     }
+  }),
+);
+
+salesRouter.post(
+  "/discard",
+  asyncHandler(async (req, res) => {
+    const auth = req.auth!;
+    const payload = parse(discardSaleSchema, req.body);
+
+    await prisma.$transaction((tx) =>
+      discardSale(tx, {
+        companyId: auth.companyId,
+        userId: auth.userId,
+        reason: payload.reason,
+        itemCount: payload.itemCount,
+        totalCents: payload.totalCents,
+        ip: clientIp(req),
+      }),
+    );
+
+    res.status(201).json({ data: { discarded: true } });
   }),
 );
 

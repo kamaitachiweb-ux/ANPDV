@@ -661,6 +661,38 @@ export async function cancelSale(
   return canceled;
 }
 
+/**
+ * Descarte de uma venda ainda em andamento (carrinho cancelado pelo operador).
+ * Não cria registro de venda: apenas guarda a auditoria do descarte.
+ */
+export async function discardSale(
+  tx: Prisma.TransactionClient,
+  input: {
+    companyId: string;
+    userId: string;
+    reason: string;
+    itemCount: number;
+    totalCents: number;
+    ip?: string | null;
+  },
+) {
+  await tx.auditLog.create({
+    data: {
+      companyId: input.companyId,
+      userId: input.userId,
+      action: "VENDA_DESCARTADA",
+      entity: "SALE",
+      entityId: null,
+      metadata: {
+        reason: input.reason,
+        itemCount: input.itemCount,
+        totalCents: input.totalCents,
+      },
+      ip: input.ip ?? null,
+    },
+  });
+}
+
 export async function getSaleDetail(
   tx: Prisma.TransactionClient,
   input: { id: string; companyId: string; userId: string; role: Role },

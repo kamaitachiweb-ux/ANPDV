@@ -8,13 +8,15 @@ import {
   ArrowLeft,
   BadgePercent,
   Banknote,
+  CalendarClock,
   Check,
-  CircleDollarSign,
   Clock,
+  CreditCard,
   Loader2,
   Minus,
   Package,
   Plus,
+  QrCode,
   ReceiptText,
   ScanBarcode,
   Search,
@@ -28,9 +30,9 @@ import {
 import { toast } from "sonner";
 import { AnpdvMark } from "@/components/brand/anpdv-logo";
 import { OpenCashDialog } from "@/components/cash-dialogs";
-import { PaymentDialog, type PaymentExtra, type PaymentInput } from "@/components/pdv/payment-dialog";
+import { CancelSaleDialog } from "@/components/pdv/cancel-sale-dialog";
+import { PaymentDialog, type PayMethod, type PaymentExtra, type PaymentInput } from "@/components/pdv/payment-dialog";
 import { ProductSearchModal } from "@/components/pdv/product-search-modal";
-import { SaleSuccessDialog } from "@/components/pdv/sale-success-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
@@ -45,20 +47,19 @@ import {
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import {
-  formatBRL,
-  formatQuantity,
-  formatTime,
-  roleLabel,
-} from "@/lib/format";
+import { formatBRL, formatQuantity, formatTime, roleLabel } from "@/lib/format";
 import {
   calcCartTotals,
+  clearPendingSale,
   discountCentsFor,
   discountLimitForRole,
   discountPercentOf,
   lineTotalCents,
+  loadPendingSale,
   parseQuantityInput,
+  pendingSaleKey,
   roundQuantity,
+  savePendingSale,
   type CartItem,
   type Discount,
   type DiscountType,
@@ -71,6 +72,18 @@ import {
   refreshSales,
 } from "@/lib/swr-helpers";
 import { cn } from "@/lib/utils";
+
+const paymentMethods: Array<{
+  value: PayMethod;
+  label: string;
+  icon: typeof Banknote;
+}> = [
+  { value: "DINHEIRO", label: "Dinheiro", icon: Banknote },
+  { value: "PIX", label: "PIX", icon: QrCode },
+  { value: "DEBITO", label: "Débito", icon: CreditCard },
+  { value: "CREDITO", label: "Crédito", icon: CreditCard },
+  { value: "VENDA_A_PRAZO", label: "A Prazo", icon: CalendarClock },
+];
 
 function playBeep(enabled: boolean) {
   if (!enabled || typeof window === "undefined") return;
@@ -101,22 +114,35 @@ export default function PdvPage() {
     requestAnimationFrame(() => quickRef.current?.focus());
   }, []);
 
+  const storageKey = pendingSaleKey(company?.id ?? "", user?.id ?? "");
+  const canCancel = user?.role === "ADMIN" || user?.role === "GERENTE";
+
   const [quickCode, setQuickCode] = useState("");
   const [codeBusy, setCodeBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cart, setCart] = useState<CartItem[]>(() => {
+    const pending = loadPendingSale(pendingSaleKey(company?.id ?? "", user?.id ?? ""));
+    return pending?.cart ?? [];
+  });
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [lastAddedId, setLastAddedId] = useState<string | null>(null);
-  const [saleDiscount, setSaleDiscount] = useState<Discount>({ type: "VALOR", value: 0 });
+  const [saleDiscount, setSaleDiscount] = useState<Discount>(() => {
+    const pending = loadPendingSale(pendingSaleKey(company?.id ?? "", user?.id ?? ""));
+    return pending?.discount ?? { type: "VALOR", value: 0 };
+  });
   const [clientRequestId, setClientRequestId] = useState<string | null>(null);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInitialQuery, setSearchInitialQuery] = useState("");
   const [pendingQuantity, setPendingQuantity] = useState(1);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [paymentSeed, setPaymentSeed] = useState(0);
+  const [selectedMethod, setSelectedMethod] = useState<PayMethod>("DINHEIRO");
   const [openCashOpen, setOpenCashOpen] = useState(false);
-  const [completedSale, setCompletedSale] = useState<Sale | null>(null);
-  const [clearSaleOpen, setClearSaleOpen] = useState(false);
+  const [lastSale, setLastSale] = useState<Sale | null>(null);
+  const [cancelState, setCancelState] = useState<
+    { mode: "discard" | "cancel"; saleId?: string; saleNumber?: number } | null
+  >(null);
   const [removeItem, setRemoveItem] = useState<CartItem | null>(null);
   const [discountItemId, setDiscountItemId] = useState<string | null>(null);
   const [discountType, setDiscountType] = useState<DiscountType>("VALOR");
@@ -135,12 +161,27 @@ export default function PdvPage() {
     { refreshInterval: 60_000, revalidateOnFocus: true },
   );
   const cashPending = cashLoading || (cash === null && cashValidating);
+  const cashOpen = cash?.session?.status === "ABERTO";
 
   useEffect(() => {
     focusQuick();
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, [focusQuick]);
+
+  // Guarda a venda em andamento para o operador não perder o carrinho ao navegar.
+  useEffect(() => {
+    if (!storageKey) return;
+    if (cart.length === 0 && saleDiscount.value === 0) {
+      clearPendingSale(storageKey);
+      return;
+    }
+    savePendingSale(storageKey, {
+      cart,
+      discount: saleDiscount,
+      savedAt: new Date().toISOString(),
+    });
+  }, [cart, saleDiscount, storageKey]);
 
   const totals = useMemo(() => calcCartTotals(cart, saleDiscount), [cart, saleDiscount]);
   const limit = user && company ? discountLimitForRole(company, user.role) : 0;
@@ -198,6 +239,12 @@ export default function PdvPage() {
       setErrorMessage(null);
       playBeep(soundEnabled);
       focusQuick();
+
+      if (product.stock - nextQuantity <= product.minStock) {
+        toast.warning(
+          `Estoque baixo: ${product.name} ficou com ${formatQuantity(product.stock - nextQuantity)} (mínimo ${formatQuantity(product.minStock)}).`,
+        );
+      }
       return true;
     },
     [cart, company?.allowNegativeStock, focusQuick, soundEnabled],
@@ -271,7 +318,7 @@ export default function PdvPage() {
       setErrorMessage("Adicione ao menos um produto antes de finalizar.");
       return;
     }
-    if (!cash?.session || cash.session.status !== "ABERTO") {
+    if (!cashOpen) {
       toast.error("Abra o seu caixa antes de finalizar a venda.");
       setOpenCashOpen(true);
       return;
@@ -287,8 +334,9 @@ export default function PdvPage() {
       return;
     }
     setErrorMessage(null);
+    setPaymentSeed((value) => value + 1);
     setPaymentOpen(true);
-  }, [cart.length, cash, limit, overLimit, totals.totalCents]);
+  }, [cart.length, cashOpen, limit, overLimit, totals.totalCents]);
 
   const changeQuantity = useCallback(
     (productId: string, nextQuantity: number) => {
@@ -326,14 +374,6 @@ export default function PdvPage() {
     setRemoveItem(item);
   }, []);
 
-  const removeSelectedItem = useCallback(() => {
-    const item =
-      cart.find((entry) => entry.productId === selectedItemId) ??
-      cart.find((entry) => entry.productId === lastAddedId) ??
-      cart[cart.length - 1];
-    requestRemoveItem(item ?? null);
-  }, [cart, lastAddedId, requestRemoveItem, selectedItemId]);
-
   function confirmRemoveItem() {
     if (!removeItem) return;
     const remaining = cart.filter((item) => item.productId !== removeItem.productId);
@@ -346,17 +386,6 @@ export default function PdvPage() {
     }
     setRemoveItem(null);
     setClientRequestId(null);
-    focusQuick();
-  }
-
-  function clearSale() {
-    setCart([]);
-    setSaleDiscount({ type: "VALOR", value: 0 });
-    setSelectedItemId(null);
-    setLastAddedId(null);
-    setClientRequestId(null);
-    setQuickCode("");
-    setClearSaleOpen(false);
     focusQuick();
   }
 
@@ -408,10 +437,78 @@ export default function PdvPage() {
       setClientRequestId(null);
       setQuickCode("");
       setErrorMessage(null);
+      clearPendingSale(storageKey);
+      setLastSale(sale);
       focusQuick();
+
+      const change =
+        sale.changeCents > 0 ? ` · troco ${formatBRL(sale.changeCents)}` : "";
+      toast.success(
+        `Venda #${String(sale.number).padStart(6, "0")} finalizada · ${formatBRL(sale.totalCents)}${change}`,
+        {
+          description: "Estoque e caixa atualizados. Pronto para a próxima venda.",
+          duration: 6000,
+          action: {
+            label: "Imprimir",
+            onClick: () => window.open(`/cupom/${sale.id}`, "_blank"),
+          },
+        },
+      );
       return sale;
     },
-    [cart, clientRequestId, focusQuick, mutateCash, saleDiscount],
+    [cart, clientRequestId, focusQuick, mutateCash, saleDiscount, storageKey],
+  );
+
+  const requestCancel = useCallback(() => {
+    if (cart.length > 0) {
+      setCancelState({ mode: "discard" });
+      return;
+    }
+    if (!lastSale) {
+      setErrorMessage("Não há venda em andamento para excluir.");
+      return;
+    }
+    if (!canCancel) {
+      toast.error("Apenas administradores e gerentes podem cancelar uma venda já finalizada.");
+      return;
+    }
+    setCancelState({
+      mode: "cancel",
+      saleId: lastSale.id,
+      saleNumber: lastSale.number,
+    });
+  }, [canCancel, cart.length, lastSale]);
+
+  const confirmCancel = useCallback(
+    async (reason: string) => {
+      if (!cancelState) return;
+      if (cancelState.mode === "discard") {
+        await api.post("/sales/discard", {
+          reason,
+          itemCount: totals.itemCount,
+          totalCents: totals.totalCents,
+        });
+        setCart([]);
+        setSaleDiscount({ type: "VALOR", value: 0 });
+        setSelectedItemId(null);
+        setLastAddedId(null);
+        setClientRequestId(null);
+        setQuickCode("");
+        setErrorMessage(null);
+        clearPendingSale(storageKey);
+        toast.success("Venda em andamento excluída.");
+        focusQuick();
+        return;
+      }
+
+      if (!cancelState.saleId) return;
+      await api.post(`/sales/${cancelState.saleId}/cancel`, { reason });
+      await Promise.all([mutateCash(), refreshSales(), refreshCash(), refreshDashboard()]);
+      setLastSale(null);
+      toast.success("Venda cancelada. Estoque devolvido e histórico preservado.");
+      focusQuick();
+    },
+    [cancelState, focusQuick, mutateCash, storageKey, totals.itemCount, totals.totalCents],
   );
 
   useEffect(() => {
@@ -423,31 +520,31 @@ export default function PdvPage() {
 
       if (event.key === "F10") {
         event.preventDefault();
-        if (!searchOpen && !paymentOpen && !removeItem && !completedSale && !clearSaleOpen) {
+        if (!searchOpen && !paymentOpen && !removeItem && !cancelState) {
           openProductSearch();
         }
         return;
       }
-      if (event.key === "F4" || event.key === "F6") {
+      if (event.key === "F5" || event.key === "F4" || event.key === "F6") {
         event.preventDefault();
-        if (!searchOpen && !paymentOpen && !removeItem && !completedSale && !clearSaleOpen) {
+        if (!searchOpen && !paymentOpen && !removeItem && !cancelState) {
           openPayment();
         }
         return;
       }
       if (event.key === "F8") {
         event.preventDefault();
-        if (!searchOpen && !paymentOpen && !completedSale) removeSelectedItem();
+        if (!searchOpen && !paymentOpen && !removeItem) {
+          requestCancel();
+        }
         return;
       }
       if (event.key === "Escape") {
-        if (searchOpen || paymentOpen || removeItem || completedSale || clearSaleOpen) return;
+        if (searchOpen || paymentOpen || removeItem || cancelState) return;
         if (quickCode) {
           setQuickCode("");
           setErrorMessage(null);
           focusQuick();
-        } else if (cart.length > 0) {
-          setClearSaleOpen(true);
         }
         return;
       }
@@ -482,10 +579,9 @@ export default function PdvPage() {
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);
   }, [
+    cancelState,
     cart,
     changeQuantity,
-    clearSaleOpen,
-    completedSale,
     focusQuick,
     lastAddedId,
     openPayment,
@@ -493,7 +589,7 @@ export default function PdvPage() {
     paymentOpen,
     quickCode,
     removeItem,
-    removeSelectedItem,
+    requestCancel,
     searchOpen,
     selectedItemId,
   ]);
@@ -506,90 +602,460 @@ export default function PdvPage() {
         value: discountValue,
       })
     : 0;
+  const selectedMethodLabel =
+    paymentMethods.find((method) => method.value === selectedMethod)?.label ?? "Dinheiro";
+
+  const totalPanel = (
+    <>
+      <div className="rounded-2xl border border-border bg-muted/40 p-4">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-muted-foreground">Subtotal</span>
+          <span className="font-semibold tabular-nums">{formatBRL(totals.subtotalCents)}</span>
+        </div>
+        <div className="mt-1 flex items-center justify-between text-sm">
+          <span className="text-muted-foreground">Desconto</span>
+          <span
+            className={cn(
+              "font-semibold tabular-nums",
+              totals.discountCents > 0 && "text-emerald-700",
+            )}
+          >
+            {totals.discountCents > 0 ? `- ${formatBRL(totals.discountCents)}` : formatBRL(0)}
+          </span>
+        </div>
+      </div>
+
+      <div className="rounded-2xl bg-sidebar p-5 text-white">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
+          Total a pagar
+        </p>
+        <p className="mt-1 text-5xl font-extrabold tracking-tight tabular-nums">
+          {formatBRL(totals.totalCents)}
+        </p>
+        <p className="mt-1 text-xs text-slate-400">
+          {formatQuantity(totals.itemCount)} item(ns)
+          {user?.role !== "VENDEDOR" ? ` · lucro ${formatBRL(totals.profitCents)}` : ""}
+        </p>
+      </div>
+    </>
+  );
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-sidebar text-white">
-        <div className="mx-auto flex w-full max-w-[1700px] flex-wrap items-center gap-3 px-4 py-2.5 sm:px-6">
-          <Link
-            href="/"
-            className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition hover:bg-white/5"
-            title="Voltar ao painel"
+    <div
+      className="flex h-dvh flex-col overflow-hidden bg-background"
+      onMouseDown={(event) => {
+        const target = event.target as HTMLElement | null;
+        if (!target) return;
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable) return;
+        if (target.closest("[role='dialog']")) return;
+        focusQuick();
+      }}
+    >
+      <header className="z-20 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-card px-3 sm:px-5">
+        <Link
+          href="/"
+          className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition hover:bg-muted"
+          title="Voltar ao painel"
+        >
+          <ArrowLeft className="size-4 text-muted-foreground" />
+          <AnpdvMark className="size-8" />
+          <div className="hidden sm:block">
+            <p className="text-sm font-bold leading-tight">ANPDV · PDV</p>
+            <p className="text-[10px] text-muted-foreground">{company?.name}</p>
+          </div>
+        </Link>
+
+        <div className="hidden items-center gap-2 border-l border-border pl-3 text-xs md:flex">
+          <span className="font-semibold">{user?.name}</span>
+          <span className="text-muted-foreground">{user ? roleLabel(user.role) : ""}</span>
+        </div>
+
+        <div className="ml-auto flex items-center gap-2">
+          <Badge
+            variant={cashPending ? "secondary" : cashOpen ? "success" : "warning"}
+            className="h-8 px-3"
           >
-            <ArrowLeft className="size-4 text-slate-400" />
-            <AnpdvMark className="size-9" />
-            <div className="hidden sm:block">
-              <p className="text-sm font-bold leading-tight">ANPDV · PDV</p>
-              <p className="text-[10px] text-slate-400">{company?.name}</p>
-            </div>
-          </Link>
-
-          <div className="hidden items-center gap-2 border-l border-white/10 pl-3 text-xs md:flex">
-            <span className="font-semibold text-slate-200">{user?.name}</span>
-            <span className="text-slate-500">{user ? roleLabel(user.role) : ""}</span>
-          </div>
-
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Badge
-              variant={cashPending ? "secondary" : cash?.session.status === "ABERTO" ? "success" : "warning"}
-              className="h-8 px-3"
-            >
-              <span
-                className={cn(
-                  "size-1.5 rounded-full",
-                  cashPending
-                    ? "bg-zinc-400"
-                    : cash?.session.status === "ABERTO"
-                      ? "bg-emerald-500"
-                      : "bg-amber-500",
-                )}
-              />
-              {cashPending
-                ? "Consultando caixa"
-                : cash?.session.status === "ABERTO"
-                  ? `Caixa aberto · ${formatBRL(cash.totals.expectedCashCents)}`
-                  : "Caixa fechado"}
-            </Badge>
-            <span className="hidden items-center gap-1.5 text-xs text-slate-400 sm:flex">
-              <Clock className="size-3.5" />
-              {now.toLocaleDateString("pt-BR")} · {formatTime(now)}
-            </span>
-            <button
-              type="button"
-              onClick={() => setSoundEnabled((value) => !value)}
-              className="rounded-xl border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:bg-white/10"
-              title={soundEnabled ? "Desligar som" : "Ligar som"}
-              aria-label={soundEnabled ? "Desligar som" : "Ligar som"}
-            >
-              {soundEnabled ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
-            </button>
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
-            >
-              <Link href="/vendas">
-                <ReceiptText className="size-4" /> Vendas
-              </Link>
-            </Button>
-            <Button
-              asChild
-              variant="outline"
-              size="sm"
-              className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
-            >
-              <Link href="/caixa">
-                <Wallet className="size-4" /> Caixa
-              </Link>
-            </Button>
-          </div>
+            <span
+              className={cn(
+                "size-1.5 rounded-full",
+                cashPending
+                  ? "bg-zinc-400"
+                  : cashOpen
+                    ? "bg-emerald-500"
+                    : "bg-amber-500",
+              )}
+            />
+            {cashPending
+              ? "Consultando caixa"
+              : cashOpen
+                ? `Caixa aberto · ${formatBRL(cash?.totals.expectedCashCents ?? 0)}`
+                : "Caixa fechado"}
+          </Badge>
+          <span className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
+            <Clock className="size-3.5" />
+            {now.toLocaleDateString("pt-BR")} · {formatTime(now)}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((value) => !value)}
+            className="rounded-xl border border-border bg-muted/40 p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+            title={soundEnabled ? "Desligar som" : "Ligar som"}
+            aria-label={soundEnabled ? "Desligar som" : "Ligar som"}
+          >
+            {soundEnabled ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+          </button>
+          <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
+            <Link href="/vendas">
+              <ReceiptText className="size-4" /> Vendas
+            </Link>
+          </Button>
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/caixa">
+              <Wallet className="size-4" /> Caixa
+            </Link>
+          </Button>
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1700px] flex-1 px-4 pb-24 pt-4 sm:px-6">
-        <div className="rounded-2xl border border-border bg-card p-3 shadow-sm sm:p-4">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex min-h-0 flex-1">
+        <section className="flex min-h-0 flex-1 flex-col">
+          {!cashPending && !cashOpen ? (
+            <div className="m-3 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 sm:m-4">
+              <Wallet className="size-5 text-amber-700" />
+              <span className="text-sm font-semibold text-amber-900">
+                Caixa fechado. Abra o caixa para liberar as vendas.
+              </span>
+              <Button size="sm" className="ml-auto" onClick={() => setOpenCashOpen(true)}>
+                Abrir caixa
+              </Button>
+            </div>
+          ) : null}
+
+          {lastItem ? (
+            <div className="m-3 flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 sm:m-4">
+              <div className="flex size-11 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                <Check className="size-6" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                  Último item adicionado
+                </p>
+                <p className="truncate text-xl font-bold text-emerald-950">{lastItem.name}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-sm font-bold tabular-nums text-emerald-800">
+                  {formatQuantity(lastItem.quantity)} × {formatBRL(lastItem.unitPriceCents)}
+                </p>
+                <p className="text-xl font-extrabold tabular-nums text-emerald-950">
+                  {formatBRL(
+                    lineTotalCents(lastItem.unitPriceCents, lastItem.quantity) -
+                      discountCentsFor(
+                        lastItem.unitPriceCents,
+                        lastItem.quantity,
+                        lastItem.discount,
+                      ),
+                  )}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4 sm:px-5">
+            {cart.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center px-6 py-16 text-center">
+                <div className="flex size-20 items-center justify-center rounded-3xl bg-muted text-muted-foreground/40">
+                  <ScanBarcode className="size-10" />
+                </div>
+                <p className="mt-5 text-2xl font-bold">Pronto para vender</p>
+                <p className="mt-2 max-w-sm text-sm text-muted-foreground">
+                  Bipe o código na barra abaixo ou digite{" "}
+                  <strong>quantidade*código</strong>. Use <strong>F10</strong> para buscar pelo
+                  nome.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-border bg-card">
+                <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <ShoppingCart className="size-5 text-emerald-600" />
+                    <h2 className="text-lg font-bold">Itens da venda</h2>
+                    <Badge variant="secondary" className="text-xs">
+                      {formatQuantity(totals.itemCount)} un.
+                    </Badge>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => setCancelState({ mode: "discard" })}>
+                    <Trash2 className="size-4" /> Excluir venda
+                  </Button>
+                </div>
+
+                <div className="divide-y divide-border/70">
+                  {cart.map((item) => {
+                    const lineDiscount = discountCentsFor(
+                      item.unitPriceCents,
+                      item.quantity,
+                      item.discount,
+                    );
+                    const lineTotal =
+                      lineTotalCents(item.unitPriceCents, item.quantity) - lineDiscount;
+                    const selected = selectedItemId === item.productId;
+                    return (
+                      <div
+                        key={item.productId}
+                        onClick={() => setSelectedItemId(item.productId)}
+                        className={cn(
+                          "cursor-pointer p-4 transition",
+                          selected ? "bg-emerald-50/60" : "hover:bg-muted/30",
+                        )}
+                      >
+                        <div className="flex items-start gap-3">
+                          <div
+                            className={cn(
+                              "flex size-11 shrink-0 items-center justify-center rounded-xl",
+                              selected
+                                ? "bg-emerald-100 text-emerald-700"
+                                : "bg-muted text-muted-foreground",
+                            )}
+                          >
+                            <Package className="size-5" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-lg font-bold leading-tight">{item.name}</p>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {item.sku}
+                              {item.barcode ? ` · ${item.barcode}` : ""} ·{" "}
+                              {formatBRL(item.unitPriceCents)} / un. ·{" "}
+                              {formatQuantity(item.stock)} em estoque
+                            </p>
+
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                              <div className="flex items-center rounded-xl border border-border bg-card">
+                                <button
+                                  type="button"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    changeQuantity(item.productId, item.quantity - 1);
+                                  }}
+                                  className="flex size-11 items-center justify-center rounded-l-xl text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                                  aria-label="Diminuir quantidade"
+                                >
+                                  <Minus className="size-5" />
+                                </button>
+                                <input
+                                  type="number"
+                                  min={0.001}
+                                  step={0.001}
+                                  value={item.quantity}
+                                  onClick={(event) => event.stopPropagation()}
+                                  onChange={(event) =>
+                                    changeQuantity(
+                                      item.productId,
+                                      roundQuantity(Number(event.target.value) || 0),
+                                    )
+                                  }
+                                  className="h-11 w-24 border-x border-border bg-card text-center text-lg font-bold tabular-nums outline-none"
+                                  aria-label={`Quantidade de ${item.name}`}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    changeQuantity(item.productId, item.quantity + 1);
+                                  }}
+                                  className="flex size-11 items-center justify-center rounded-r-xl text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                                  aria-label="Aumentar quantidade"
+                                >
+                                  <Plus className="size-5" />
+                                </button>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setDiscountItemId(item.productId);
+                                  setDiscountType(item.discount.type);
+                                  setDiscountValue(item.discount.value);
+                                }}
+                                className={cn(
+                                  "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition",
+                                  lineDiscount > 0
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                    : "border-border text-muted-foreground hover:bg-muted",
+                                )}
+                              >
+                                <BadgePercent className="size-4" />
+                                {lineDiscount > 0 ? `- ${formatBRL(lineDiscount)}` : "Desconto"}
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="flex shrink-0 flex-col items-end gap-2">
+                            <p className="text-2xl font-extrabold tabular-nums">
+                              {formatBRL(lineTotal)}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                requestRemoveItem(item);
+                              }}
+                              className="rounded-xl p-2 text-muted-foreground transition hover:bg-red-50 hover:text-red-600"
+                              aria-label={`Remover ${item.name}`}
+                            >
+                              <Trash2 className="size-5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <aside className="hidden w-[400px] shrink-0 flex-col border-l border-border bg-card lg:flex xl:w-[440px]">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+            {totalPanel}
+
+            <div className="rounded-2xl border border-border p-4">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                  Desconto na venda
+                </p>
+                <span className="text-[11px] text-muted-foreground">
+                  Limite do perfil: <strong>{limit}%</strong>
+                </span>
+              </div>
+              <div className="mt-2 flex gap-2">
+                <div className="relative flex-1">
+                  <CurrencyInput
+                    value={saleDiscount.type === "VALOR" ? saleDiscount.value : 0}
+                    onValueChange={(value) => {
+                      setSaleDiscount({ type: "VALOR", value });
+                      setClientRequestId(null);
+                    }}
+                    className="h-11"
+                  />
+                </div>
+                <div className="relative w-24">
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={saleDiscount.type === "PERCENT" ? saleDiscount.value : 0}
+                    onChange={(event) => {
+                      setSaleDiscount({
+                        type: "PERCENT",
+                        value: Math.max(0, Math.min(100, Number(event.target.value) || 0)),
+                      });
+                      setClientRequestId(null);
+                    }}
+                    className="h-11 pr-7 text-right font-bold tabular-nums"
+                    placeholder="%"
+                    aria-label="Desconto percentual na venda"
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    %
+                  </span>
+                </div>
+              </div>
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                {effectivePercent.toFixed(1)}% aplicado
+                {overLimit ? (
+                  <span className="ml-2 font-bold text-red-600">
+                    acima do limite, reduza para finalizar
+                  </span>
+                ) : null}
+              </p>
+            </div>
+
+            <div>
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                Forma de pagamento
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {paymentMethods.map((method) => {
+                  const selected = selectedMethod === method.value;
+                  return (
+                    <button
+                      key={method.value}
+                      type="button"
+                      onClick={() => setSelectedMethod(method.value)}
+                      aria-pressed={selected}
+                      className={cn(
+                        "flex h-16 flex-col items-center justify-center gap-1 rounded-xl border text-sm font-bold transition",
+                        selected
+                          ? "border-emerald-500 bg-emerald-600 text-white shadow-lg shadow-emerald-600/25"
+                          : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+                      )}
+                    >
+                      <method.icon className="size-5" />
+                      {method.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-[11px] text-muted-foreground">
+                Selecionada: <strong className="text-foreground">{selectedMethodLabel}</strong> ·
+                pressione <kbd className="font-bold text-foreground">F5</kbd> para pagar.
+              </p>
+            </div>
+
+            <Button
+              size="xl"
+              className="h-16 text-lg"
+              onClick={openPayment}
+              disabled={totals.totalCents <= 0 || overLimit || !cashOpen}
+            >
+              <Banknote className="size-6" /> Finalizar venda
+              <kbd className="ml-auto rounded border border-white/20 bg-white/10 px-2 py-0.5 text-[10px]">
+                F5
+              </kbd>
+            </Button>
+          </div>
+        </aside>
+      </div>
+
+      <footer className="z-20 shrink-0 border-t border-border bg-card px-3 pb-2 pt-2 sm:px-5">
+        {errorMessage ? (
+          <div
+            role="alert"
+            className="mb-2 flex items-start gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-800"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            <span className="flex-1">{errorMessage}</span>
+            <button
+              type="button"
+              onClick={() => setErrorMessage(null)}
+              className="rounded-lg p-1 hover:bg-red-100"
+              aria-label="Fechar aviso"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        ) : null}
+
+        <div className="mx-auto flex w-full max-w-[1700px] flex-col gap-2">
+          <div className="flex items-center justify-between gap-3 lg:hidden">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                Total a pagar
+              </p>
+              <p className="text-3xl font-extrabold tabular-nums">
+                {formatBRL(totals.totalCents)}
+              </p>
+            </div>
+            <Button className="h-14 px-5 text-base" onClick={openPayment} disabled={!cashOpen}>
+              <Banknote className="size-5" /> Pagar
+              <kbd className="rounded border border-white/20 bg-white/10 px-1.5 py-0.5 text-[10px]">
+                F5
+              </kbd>
+            </Button>
+          </div>
+
+          <div className="flex items-center gap-2">
             <div className="relative flex-1">
               <ScanBarcode className="pointer-events-none absolute left-4 top-1/2 size-6 -translate-y-1/2 text-emerald-600" />
               <Input
@@ -605,17 +1071,15 @@ export default function PdvPage() {
                     void submitQuickCode();
                   }
                 }}
-                placeholder="Código / quantidade*código — ex.: 5*7891234567890 ou 1,5*0045"
-                className="h-16 rounded-2xl border-2 border-emerald-300 pl-14 pr-28 font-mono text-lg font-semibold shadow-sm focus-visible:border-emerald-500 sm:text-xl"
+                placeholder="Código / quantidade*código — ex.: 3*7891234567890"
+                className="h-16 rounded-2xl border-2 border-emerald-300 pl-14 pr-14 font-mono text-lg font-semibold shadow-sm focus-visible:border-emerald-500"
                 autoComplete="off"
                 spellCheck={false}
+                aria-label="Código do produto ou quantidade*código"
               />
-              <div className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-2">
-                {codeBusy ? <Loader2 className="size-5 animate-spin text-muted-foreground" /> : null}
-                <kbd className="hidden rounded-lg border border-border bg-muted px-2 py-1 text-[10px] font-bold text-muted-foreground sm:block">
-                  Enter
-                </kbd>
-              </div>
+              {codeBusy ? (
+                <Loader2 className="absolute right-4 top-1/2 size-5 -translate-y-1/2 animate-spin text-muted-foreground" />
+              ) : null}
             </div>
             <Button
               type="button"
@@ -623,418 +1087,33 @@ export default function PdvPage() {
               className="h-16 rounded-2xl px-5 text-base"
               onClick={openProductSearch}
             >
-              <Search className="size-5" /> F10 buscar
+              <Search className="size-5" /> F10
             </Button>
           </div>
-          <p className="mt-2 text-[11px] text-muted-foreground">
-            Digite o código e pressione Enter. Use <strong>quantidade*código</strong> para
-            adicionar várias unidades; aceita decimal para peso. F10 busca pelo nome.
-          </p>
 
-          {errorMessage ? (
-            <div
-              role="alert"
-              className="mt-3 flex items-start gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-base font-semibold text-red-800"
-            >
-              <AlertCircle className="mt-0.5 size-5 shrink-0" />
-              <span className="flex-1">{errorMessage}</span>
-              <button
-                type="button"
-                onClick={() => setErrorMessage(null)}
-                className="rounded-lg p-1 hover:bg-red-100"
-                aria-label="Fechar aviso"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-          ) : null}
-        </div>
-
-        {!cashPending && !cash?.session ? (
-          <button
-            type="button"
-            onClick={() => setOpenCashOpen(true)}
-            className="mt-3 flex w-full items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left transition hover:bg-amber-100"
-          >
-            <Wallet className="size-5 text-amber-700" />
-            <span className="text-sm font-semibold text-amber-900">
-              Caixa fechado. Abra o caixa para finalizar vendas.
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+            <span>
+              <kbd className="font-bold text-foreground">F5</kbd> Pagamento
             </span>
-            <span className="ml-auto text-xs font-bold text-amber-700">Abrir agora →</span>
-          </button>
-        ) : null}
-
-        {lastItem ? (
-          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
-            <div className="flex size-11 items-center justify-center rounded-xl bg-emerald-600 text-white">
-              <Check className="size-6" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                Último item adicionado
-              </p>
-              <p className="truncate text-xl font-bold text-emerald-950">{lastItem.name}</p>
-            </div>
-            <div className="text-right">
-              <p className="text-sm font-bold tabular-nums text-emerald-800">
-                {formatQuantity(lastItem.quantity)} × {formatBRL(lastItem.unitPriceCents)}
-              </p>
-              <p className="text-xl font-extrabold tabular-nums text-emerald-950">
-                {formatBRL(
-                  lineTotalCents(lastItem.unitPriceCents, lastItem.quantity) -
-                    discountCentsFor(
-                      lastItem.unitPriceCents,
-                      lastItem.quantity,
-                      lastItem.discount,
-                    ),
-                )}
-              </p>
-            </div>
+            <span>
+              <kbd className="font-bold text-foreground">F8</kbd> Excluir venda
+            </span>
+            <span>
+              <kbd className="font-bold text-foreground">F10</kbd> Buscar produto
+            </span>
+            <span className="hidden sm:inline">
+              <kbd className="font-bold text-foreground">+ / −</kbd> quantidade
+            </span>
+            <span className="hidden sm:inline">
+              <kbd className="font-bold text-foreground">↑ ↓</kbd> selecionar
+            </span>
+            <span className="hidden md:inline">
+              <kbd className="font-bold text-foreground">Esc</kbd> limpar o campo
+            </span>
+            <span className="ml-auto hidden lg:inline">
+              Venda em andamento guardada neste navegador
+            </span>
           </div>
-        ) : null}
-
-        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_390px]">
-          <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-            <div className="flex items-center justify-between border-b border-border px-5 py-4">
-              <div className="flex items-center gap-2">
-                <ShoppingCart className="size-5 text-emerald-600" />
-                <h2 className="text-lg font-bold">Carrinho</h2>
-                <Badge variant="secondary" className="text-xs">
-                  {formatQuantity(totals.itemCount)} item(ns)
-                </Badge>
-              </div>
-              {cart.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setClearSaleOpen(true)}
-                  className="rounded-lg px-2 py-1 text-xs font-semibold text-muted-foreground transition hover:bg-red-50 hover:text-red-600"
-                >
-                  Limpar venda
-                </button>
-              ) : null}
-            </div>
-
-            {cart.length === 0 ? (
-              <div className="flex flex-col items-center justify-center px-6 py-24 text-center">
-                <div className="flex size-20 items-center justify-center rounded-3xl bg-muted text-muted-foreground/40">
-                  <ScanBarcode className="size-10" />
-                </div>
-                <p className="mt-5 text-xl font-bold">Pronto para vender</p>
-                <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                  Bipe um código ou digite <strong>quantidade*código</strong> no campo acima.
-                  Use F10 para buscar pelo nome.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-border/70">
-                {cart.map((item) => {
-                  const lineDiscount = discountCentsFor(
-                    item.unitPriceCents,
-                    item.quantity,
-                    item.discount,
-                  );
-                  const lineTotal =
-                    lineTotalCents(item.unitPriceCents, item.quantity) - lineDiscount;
-                  const selected = selectedItemId === item.productId;
-                  return (
-                    <div
-                      key={item.productId}
-                      onClick={() => setSelectedItemId(item.productId)}
-                      className={cn(
-                        "cursor-pointer p-4 transition sm:p-5",
-                        selected ? "bg-emerald-50/60" : "hover:bg-muted/30",
-                      )}
-                    >
-                      <div className="flex items-start gap-3">
-                        <div
-                          className={cn(
-                            "flex size-11 shrink-0 items-center justify-center rounded-xl",
-                            selected
-                              ? "bg-emerald-100 text-emerald-700"
-                              : "bg-muted text-muted-foreground",
-                          )}
-                        >
-                          <Package className="size-5" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-start gap-2">
-                            <p className="min-w-0 flex-1 truncate text-lg font-bold">
-                              {item.name}
-                            </p>
-                            {selected ? (
-                              <Badge variant="success" className="text-[9px]">
-                                Selecionado · F8 remove
-                              </Badge>
-                            ) : null}
-                          </div>
-                          <p className="mt-0.5 text-xs text-muted-foreground">
-                            {item.sku} · {formatBRL(item.unitPriceCents)} / un. ·{" "}
-                            {formatQuantity(item.stock)} em estoque
-                          </p>
-
-                          <div className="mt-3 flex flex-wrap items-center gap-2">
-                            <div className="flex items-center rounded-xl border border-border bg-card">
-                              <button
-                                type="button"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  changeQuantity(item.productId, item.quantity - 1);
-                                }}
-                                className="flex size-10 items-center justify-center rounded-l-xl text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                                aria-label="Diminuir quantidade"
-                              >
-                                <Minus className="size-4" />
-                              </button>
-                              <input
-                                type="number"
-                                min={0.001}
-                                step={0.001}
-                                value={item.quantity}
-                                onClick={(event) => event.stopPropagation()}
-                                onChange={(event) =>
-                                  changeQuantity(
-                                    item.productId,
-                                    roundQuantity(Number(event.target.value) || 0),
-                                  )
-                                }
-                                className="h-10 w-20 border-x border-border bg-card text-center text-base font-bold tabular-nums outline-none"
-                                aria-label={`Quantidade de ${item.name}`}
-                              />
-                              <button
-                                type="button"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  changeQuantity(item.productId, item.quantity + 1);
-                                }}
-                                className="flex size-10 items-center justify-center rounded-r-xl text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                                aria-label="Aumentar quantidade"
-                              >
-                                <Plus className="size-4" />
-                              </button>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setDiscountItemId(item.productId);
-                                setDiscountType(item.discount.type);
-                                setDiscountValue(item.discount.value);
-                              }}
-                              className={cn(
-                                "inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition",
-                                lineDiscount > 0
-                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                  : "border-border text-muted-foreground hover:bg-muted",
-                              )}
-                            >
-                              <BadgePercent className="size-4" />
-                              {lineDiscount > 0
-                                ? `- ${formatBRL(lineDiscount)}`
-                                : "Desconto"}
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 flex-col items-end gap-2">
-                          <p className="text-2xl font-extrabold tabular-nums">
-                            {formatBRL(lineTotal)}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              requestRemoveItem(item);
-                            }}
-                            className="rounded-xl p-2 text-muted-foreground transition hover:bg-red-50 hover:text-red-600"
-                            aria-label={`Remover ${item.name}`}
-                          >
-                            <Trash2 className="size-5" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          <aside>
-            <div className="sticky top-20 space-y-3">
-              <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-                <div className="space-y-2 text-sm">
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>Subtotal</span>
-                    <span className="tabular-nums">{formatBRL(totals.subtotalCents)}</span>
-                  </div>
-                  {totals.itemDiscountCents > 0 ? (
-                    <div className="flex justify-between text-emerald-700">
-                      <span>Desconto nos itens</span>
-                      <span className="tabular-nums">-{formatBRL(totals.itemDiscountCents)}</span>
-                    </div>
-                  ) : null}
-                  {totals.saleDiscountCents > 0 ? (
-                    <div className="flex justify-between text-emerald-700">
-                      <span>Desconto na venda</span>
-                      <span className="tabular-nums">-{formatBRL(totals.saleDiscountCents)}</span>
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="mt-4 rounded-2xl bg-sidebar p-5 text-white">
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
-                    Total a pagar
-                  </p>
-                  <p className="mt-1 text-5xl font-extrabold tracking-tight tabular-nums">
-                    {formatBRL(totals.totalCents)}
-                  </p>
-                  <p className="mt-2 text-xs text-slate-400">
-                    {formatQuantity(totals.itemCount)} item(ns) · lucro estimado{" "}
-                    {user?.role !== "VENDEDOR" ? formatBRL(totals.profitCents) : "—"}
-                  </p>
-                </div>
-
-                <div className="mt-4 space-y-2 rounded-xl border border-border p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold">Desconto na venda</span>
-                    <div className="flex rounded-lg border border-border p-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setSaleDiscount({ type: "VALOR", value: 0 })}
-                        className={cn(
-                          "rounded-md px-2.5 py-1 text-[10px] font-bold transition",
-                          saleDiscount.type === "VALOR"
-                            ? "bg-foreground text-background"
-                            : "text-muted-foreground",
-                        )}
-                      >
-                        R$
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSaleDiscount({ type: "PERCENT", value: 0 })}
-                        className={cn(
-                          "rounded-md px-2.5 py-1 text-[10px] font-bold transition",
-                          saleDiscount.type === "PERCENT"
-                            ? "bg-foreground text-background"
-                            : "text-muted-foreground",
-                        )}
-                      >
-                        %
-                      </button>
-                    </div>
-                  </div>
-                  {saleDiscount.type === "VALOR" ? (
-                    <CurrencyInput
-                      value={saleDiscount.value}
-                      onValueChange={(value) => {
-                        setSaleDiscount({ type: "VALOR", value });
-                        setClientRequestId(null);
-                      }}
-                      className="h-10"
-                    />
-                  ) : (
-                    <div className="relative">
-                      <Input
-                        type="number"
-                        min={0}
-                        max={100}
-                        value={saleDiscount.value || ""}
-                        onChange={(event) => {
-                          setSaleDiscount({
-                            type: "PERCENT",
-                            value: Math.max(0, Math.min(100, Number(event.target.value) || 0)),
-                          });
-                          setClientRequestId(null);
-                        }}
-                        className="h-10 pr-8 text-right font-bold tabular-nums"
-                        placeholder="0"
-                      />
-                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-                        %
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-muted-foreground">
-                      Limite do perfil: <strong>{limit}%</strong>
-                    </span>
-                    <span className={overLimit ? "font-bold text-red-600" : "text-muted-foreground"}>
-                      {effectivePercent.toFixed(1)}% aplicado
-                    </span>
-                  </div>
-                  {overLimit ? (
-                    <p className="rounded-md bg-red-50 px-2 py-1.5 text-xs font-bold text-red-700">
-                      Desconto acima do limite. Reduza para vender.
-                    </p>
-                  ) : null}
-                </div>
-
-                <div
-                  className={cn(
-                    "mt-3 flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs",
-                    cash?.session.status === "ABERTO"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : "border-amber-200 bg-amber-50 text-amber-800",
-                  )}
-                >
-                  <Wallet className="size-4 shrink-0" />
-                  {cashPending ? (
-                    "Consultando caixa..."
-                  ) : cash?.session.status === "ABERTO" ? (
-                    <span>
-                      Caixa aberto · esperado{" "}
-                      <strong className="tabular-nums">
-                        {formatBRL(cash.totals.expectedCashCents)}
-                      </strong>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setOpenCashOpen(true)}
-                      className="flex flex-1 items-center gap-1 font-semibold underline-offset-2 hover:underline"
-                    >
-                      Caixa fechado. Abrir agora <ArrowLeft className="size-3 rotate-180" />
-                    </button>
-                  )}
-                </div>
-
-                <Button
-                  size="xl"
-                  className="mt-3 h-16 w-full text-lg"
-                  onClick={openPayment}
-                  disabled={totals.totalCents <= 0 || overLimit}
-                >
-                  <Banknote className="size-6" /> Finalizar venda
-                  <kbd className="ml-auto rounded border border-white/20 bg-white/10 px-2 py-0.5 text-[10px]">
-                    F4
-                  </kbd>
-                </Button>
-              </div>
-
-              <div className="rounded-xl border border-border bg-card p-3 text-[11px] text-muted-foreground">
-                <p className="flex items-center gap-1.5">
-                  <CircleDollarSign className="size-3.5 text-emerald-600" />
-                  Dinheiro com troco automático · débito/crédito/PIX · venda a prazo.
-                </p>
-              </div>
-            </div>
-          </aside>
-        </div>
-      </main>
-
-      <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-card/95 backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-[1700px] flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-[10px] text-muted-foreground sm:px-6">
-          <span><kbd className="font-bold text-foreground">F10</kbd> buscar produto</span>
-          <span><kbd className="font-bold text-foreground">F4/F6</kbd> pagamento</span>
-          <span><kbd className="font-bold text-foreground">F8</kbd> cancelar item</span>
-          <span><kbd className="font-bold text-foreground">+ / −</kbd> quantidade</span>
-          <span><kbd className="font-bold text-foreground">↑ ↓</kbd> selecionar</span>
-          <span><kbd className="font-bold text-foreground">Esc</kbd> fechar/cancelar</span>
-          <span className="ml-auto hidden font-semibold text-foreground sm:block">
-            {formatQuantity(totals.itemCount)} item(ns) · {formatBRL(totals.totalCents)}
-          </span>
         </div>
       </footer>
 
@@ -1056,6 +1135,7 @@ export default function PdvPage() {
       ) : null}
 
       <PaymentDialog
+        key={paymentSeed}
         open={paymentOpen}
         onOpenChange={(open) => {
           setPaymentOpen(open);
@@ -1063,11 +1143,24 @@ export default function PdvPage() {
         }}
         totalCents={totals.totalCents}
         itemCount={totals.itemCount}
+        initialMethod={selectedMethod}
         submit={submitSale}
-        onSuccess={setCompletedSale}
+        onSuccess={() => focusQuick()}
       />
 
-      <SaleSuccessDialog sale={completedSale} onClose={() => setCompletedSale(null)} />
+      {cancelState ? (
+        <CancelSaleDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setCancelState(null);
+          }}
+          mode={cancelState.mode}
+          itemCount={totals.itemCount}
+          totalCents={totals.totalCents}
+          saleNumber={cancelState.saleNumber ?? null}
+          onConfirm={confirmCancel}
+        />
+      ) : null}
 
       <OpenCashDialog
         key={openCashOpen ? "cash-open" : "cash-closed"}
@@ -1076,27 +1169,11 @@ export default function PdvPage() {
           setOpenCashOpen(open);
           if (!open) focusQuick();
         }}
-        onOpened={() => void mutateCash()}
+        onOpened={() => {
+          void mutateCash();
+          focusQuick();
+        }}
       />
-
-      <Dialog open={clearSaleOpen} onOpenChange={setClearSaleOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Cancelar esta venda?</DialogTitle>
-            <DialogDescription>
-              O carrinho e os descontos serão descartados. Nenhuma venda será gravada.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setClearSaleOpen(false)}>
-              Manter venda
-            </Button>
-            <Button variant="destructive" onClick={clearSale}>
-              <X className="size-4" /> Descartar
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <Dialog
         open={Boolean(removeItem)}

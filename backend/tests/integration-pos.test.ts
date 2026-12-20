@@ -552,7 +552,7 @@ describe("PDV, caixa e permissões (integração)", () => {
     const doubleCancel = await request(app)
       .post(`/api/sales/${cashSaleId}/cancel`)
       .set(bearer(managerToken))
-      .send({ reason: "Repetido" });
+      .send({ reason: "Repetido por engano" });
     expect(doubleCancel.status).toBe(409);
 
     const closedDetail = await request(app)
@@ -561,6 +561,41 @@ describe("PDV, caixa e permissões (integração)", () => {
     expect(closedDetail.body.data.session.status).toBe("FECHADO");
     expect(closedDetail.body.data.totals.expectedCashCents).toBe(16_000);
     expect(closedDetail.body.data.payments.DINHEIRO).toBe(2_000);
+  });
+
+  it("exige motivo completo no cancelamento e audita o descarte da venda", async () => {
+    const shortReason = await request(app)
+      .post(`/api/sales/${cashSaleId}/cancel`)
+      .set(bearer(managerToken))
+      .send({ reason: "curto" });
+    expect(shortReason.status).toBe(400);
+
+    const discard = await request(app)
+      .post("/api/sales/discard")
+      .set(bearer(sellerToken))
+      .send({
+        reason: "Cliente desistiu antes de pagar",
+        itemCount: 2,
+        totalCents: 1_500,
+      });
+    expect(discard.status, JSON.stringify(discard.body)).toBe(201);
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { companyId: companyA.id, action: "VENDA_DESCARTADA" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(audit).not.toBeNull();
+    expect(audit?.metadata).toMatchObject({
+      reason: "Cliente desistiu antes de pagar",
+      itemCount: 2,
+      totalCents: 1_500,
+    });
+
+    const shortDiscard = await request(app)
+      .post("/api/sales/discard")
+      .set(bearer(sellerToken))
+      .send({ reason: "oi", itemCount: 0, totalCents: 0 });
+    expect(shortDiscard.status).toBe(400);
   });
 
   it("restringe o histórico do caixa por cargo", async () => {
