@@ -1,5 +1,13 @@
 import type { Prisma } from "../generated/prisma/client.js";
 
+/** Aceita number ou o Decimal do Prisma e devolve number. */
+export type QuantityLike = number | { toNumber(): number };
+
+export function toQuantity(value: QuantityLike | null | undefined): number {
+  if (value === null || value === undefined) return 0;
+  return typeof value === "number" ? value : value.toNumber();
+}
+
 /**
  * Custo médio ponderado em centavos.
  * Quando o saldo anterior é zero/negativo, o custo passa a ser o custo da entrada.

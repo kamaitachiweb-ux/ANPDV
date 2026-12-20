@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { Prisma } from "../src/generated/prisma/client.js";
 import {
   buildSaleTotals,
   discountFor,
   discountLimitForRole,
 } from "../src/modules/sales/sales.service.js";
-import { weightedAverageCostCents } from "../src/services/stock.js";
+import { serializeDecimals } from "../src/lib/serialize.js";
+import { toQuantity, weightedAverageCostCents } from "../src/services/stock.js";
 import { startOfDateSaoPaulo, endOfDateSaoPaulo } from "../src/lib/dates.js";
 
 describe("cálculo de descontos e totais", () => {
@@ -131,5 +133,28 @@ describe("custo médio ponderado", () => {
         incomingUnitCostCents: 800,
       }),
     ).toBe(500);
+  });
+});
+
+describe("quantidades decimais", () => {
+  it("converte Decimal do Prisma para number e preserva datas", () => {
+    const payload = {
+      stock: new Prisma.Decimal("1.500"),
+      nested: { quantity: new Prisma.Decimal("2.250") },
+      list: [new Prisma.Decimal("0.125")],
+      date: new Date("2026-01-01T00:00:00.000Z"),
+    };
+    const result = serializeDecimals(payload);
+    expect(result.stock).toBe(1.5);
+    expect(result.nested.quantity).toBe(2.25);
+    expect(result.list[0]).toBe(0.125);
+    expect(result.date).toBeInstanceOf(Date);
+  });
+
+  it("normaliza number, Decimal e nulo com toQuantity", () => {
+    expect(toQuantity(3)).toBe(3);
+    expect(toQuantity(new Prisma.Decimal("1.125"))).toBe(1.125);
+    expect(toQuantity(null)).toBe(0);
+    expect(toQuantity(undefined)).toBe(0);
   });
 });

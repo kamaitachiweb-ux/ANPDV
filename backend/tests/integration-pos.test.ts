@@ -14,6 +14,7 @@ import {
 } from "../scripts/pg-utils.js";
 import { createApp } from "../src/app.js";
 import { prisma } from "../src/lib/prisma.js";
+import { toQuantity } from "../src/services/stock.js";
 import type EmbeddedPostgres from "embedded-postgres";
 
 const DB_PORT = 55432;
@@ -171,8 +172,8 @@ beforeAll(async () => {
       minStock: 1,
     },
   });
-  productRice = { id: rice.id, stock: rice.stock };
-  productBeans = { id: beans.id, stock: beans.stock };
+  productRice = { id: rice.id, stock: toQuantity(rice.stock) };
+  productBeans = { id: beans.id, stock: toQuantity(beans.stock) };
 
   const purchaseProduct = await prisma.product.create({
     data: {
@@ -357,7 +358,7 @@ describe("PDV, caixa e permissões (integração)", () => {
     expect(response.body.data.company.name).toBe("Empresa Teste A");
 
     const product = await prisma.product.findUniqueOrThrow({ where: { id: productRice.id } });
-    expect(product.stock).toBe(8);
+    expect(toQuantity(product.stock)).toBe(8);
 
     const cashMovement = await prisma.cashMovement.findFirst({
       where: { saleId: cashSaleId, type: "VENDA" },
@@ -386,7 +387,7 @@ describe("PDV, caixa e permissões (integração)", () => {
     expect(sellerAttempt.body.error.code).toBe("LIMITE_DESCONTO");
 
     const beans = await prisma.product.findUniqueOrThrow({ where: { id: productBeans.id } });
-    expect(beans.stock).toBe(5);
+    expect(toQuantity(beans.stock)).toBe(5);
 
     const managerAttempt = await request(app)
       .post("/api/sales")
@@ -401,7 +402,7 @@ describe("PDV, caixa e permissões (integração)", () => {
     expect(managerAttempt.body.data.totalCents).toBe(900);
 
     const rice = await prisma.product.findUniqueOrThrow({ where: { id: productRice.id } });
-    expect(rice.stock).toBe(7);
+    expect(toQuantity(rice.stock)).toBe(7);
 
     const managerCash = await request(app)
       .get("/api/cash-sessions/current")
@@ -437,7 +438,7 @@ describe("PDV, caixa e permissões (integração)", () => {
     const afterCompany = await prisma.company.findUniqueOrThrow({ where: { id: companyA.id } });
     const beans = await prisma.product.findUniqueOrThrow({ where: { id: productBeans.id } });
     expect(afterCompany.saleSequence).toBe(beforeCompany.saleSequence);
-    expect(beans.stock).toBe(5);
+    expect(toQuantity(beans.stock)).toBe(5);
     expect(await prisma.sale.count({ where: { companyId: companyA.id } })).toBe(beforeSales);
     expect(
       await prisma.cashMovement.count({ where: { companyId: companyA.id, type: "VENDA" } }),
@@ -466,7 +467,7 @@ describe("PDV, caixa e permissões (integração)", () => {
     expect(second.body.data.id).toBe(first.body.data.id);
 
     const beans = await prisma.product.findUniqueOrThrow({ where: { id: productBeans.id } });
-    expect(beans.stock).toBe(4);
+    expect(toQuantity(beans.stock)).toBe(4);
     expect(
       await prisma.sale.count({
         where: { companyId: companyA.id, clientRequestId: "idem-teste-0001" },
@@ -534,7 +535,7 @@ describe("PDV, caixa e permissões (integração)", () => {
     expect(canceled.body.data.cancelReason).toBe("Cliente desistiu da compra");
 
     const rice = await prisma.product.findUniqueOrThrow({ where: { id: productRice.id } });
-    expect(rice.stock).toBe(9);
+    expect(toQuantity(rice.stock)).toBe(9);
 
     const refund = await prisma.cashMovement.findFirst({
       where: { saleId: cashSaleId, type: "ESTORNO_VENDA" },
@@ -715,14 +716,14 @@ describe("Compras, fornecedores e movimentações de estoque", () => {
     expect(confirmed.body.data.status).toBe("CONFIRMADA");
 
     const product = await prisma.product.findUniqueOrThrow({ where: { id: purchaseProductId } });
-    expect(product.stock).toBe(20);
+    expect(toQuantity(product.stock)).toBe(20);
     expect(product.costCents).toBe(650);
     expect(product.lastCostCents).toBe(800);
 
     const movement = await prisma.stockMovement.findFirst({
       where: { purchaseId, type: "ENTRADA" },
     });
-    expect(movement?.quantity).toBe(10);
+    expect(toQuantity(movement?.quantity)).toBe(10);
     expect(movement?.unitCostCents).toBe(800);
     expect(movement?.totalCostCents).toBe(8_000);
     expect(movement?.userId).toBe(
@@ -778,7 +779,7 @@ describe("Compras, fornecedores e movimentações de estoque", () => {
     const productBefore = await prisma.product.findUniqueOrThrow({
       where: { id: purchaseProductId },
     });
-    expect(productBefore.stock).toBe(20);
+    expect(toQuantity(productBefore.stock)).toBe(20);
 
     const removed = await request(app)
       .delete(`/api/purchases/${created.body.data.id}`)
@@ -788,7 +789,7 @@ describe("Compras, fornecedores e movimentações de estoque", () => {
     const productAfter = await prisma.product.findUniqueOrThrow({
       where: { id: purchaseProductId },
     });
-    expect(productAfter.stock).toBe(20);
+    expect(toQuantity(productAfter.stock)).toBe(20);
   });
 
   it("somente gestores cancelam nota; estorno devolve estoque", async () => {
@@ -807,15 +808,15 @@ describe("Compras, fornecedores e movimentações de estoque", () => {
     expect(canceled.body.data.paymentStatus).toBe("CANCELADO");
 
     const product = await prisma.product.findUniqueOrThrow({ where: { id: purchaseProductId } });
-    expect(product.stock).toBe(10);
+    expect(toQuantity(product.stock)).toBe(10);
     expect(product.costCents).toBe(650);
 
     const movement = await prisma.stockMovement.findFirst({
       where: { purchaseId, type: "ESTORNO_COMPRA" },
     });
-    expect(movement?.quantity).toBe(10);
+    expect(toQuantity(movement?.quantity)).toBe(10);
     expect(movement?.unitCostCents).toBe(800);
-    expect(movement?.newStock).toBe(10);
+    expect(toQuantity(movement?.newStock)).toBe(10);
 
     const again = await request(app)
       .post(`/api/purchases/${purchaseId}/cancel`)
@@ -850,7 +851,7 @@ describe("Compras, fornecedores e movimentações de estoque", () => {
     expect(exit.status, JSON.stringify(exit.body)).toBe(201);
 
     const product = await prisma.product.findUniqueOrThrow({ where: { id: purchaseProductId } });
-    expect(product.stock).toBe(3);
+    expect(toQuantity(product.stock)).toBe(3);
 
     const cancelBlocked = await request(app)
       .post(`/api/purchases/${blockedCancelPurchaseId}/cancel`)
@@ -965,7 +966,7 @@ describe("Compras, fornecedores e movimentações de estoque", () => {
     const product = await prisma.product.findUniqueOrThrow({
       where: { companyId_sku: { companyId: companyA.id, sku: "IMP001" } },
     });
-    expect(product.stock).toBe(5);
+    expect(toQuantity(product.stock)).toBe(5);
     expect(product.costCents).toBe(600);
     expect(product.lastCostCents).toBe(600);
 
@@ -1115,7 +1116,7 @@ describe("PDV: troco, pagamento dividido, fiado e fechamento", () => {
     expect(credit.identification).toBe("1234");
 
     const product = await prisma.product.findUniqueOrThrow({ where: { id: posProductId } });
-    expect(product.stock).toBeCloseTo(98.5, 3);
+    expect(toQuantity(product.stock)).toBeCloseTo(98.5, 3);
 
     const current = await request(app)
       .get("/api/cash-sessions/current")
@@ -1174,7 +1175,7 @@ describe("PDV: troco, pagamento dividido, fiado e fechamento", () => {
     expect(openList.body.data.some((row: { id: string }) => row.id === fiadoReceivableId)).toBe(true);
 
     const product = await prisma.product.findUniqueOrThrow({ where: { id: posProductId } });
-    expect(product.stock).toBeCloseTo(96.5, 3);
+    expect(toQuantity(product.stock)).toBeCloseTo(96.5, 3);
   });
 
   it("recebe fiado em dinheiro no caixa e não permite cancelar venda já recebida", async () => {
@@ -1221,5 +1222,28 @@ describe("PDV: troco, pagamento dividido, fiado e fechamento", () => {
     expect(closed.body.data.payments.PIX).toBe(600);
     expect(closed.body.data.payments.CREDITO).toBe(700);
     expect(closed.body.data.payments.VENDA_A_PRAZO).toBe(2_400);
+  });
+
+  it("expõe histórico e estatísticas do cliente com isolamento por empresa", async () => {
+    const detail = await request(app)
+      .get(`/api/customers/${financeCustomerId}`)
+      .set(bearer(sellerToken));
+    expect(detail.status, JSON.stringify(detail.body)).toBe(200);
+    expect(detail.body.data.name).toBe("Cliente Fiado Teste");
+    expect(detail.body.data.stats.salesCount).toBeGreaterThanOrEqual(1);
+    expect(detail.body.data.sales.length).toBeGreaterThanOrEqual(1);
+    expect(detail.body.data.receivables.length).toBeGreaterThanOrEqual(1);
+    expect(detail.body.data.openBalanceCents).toBe(0);
+
+    const stats = await request(app)
+      .get("/api/customers/stats")
+      .set(bearer(sellerToken));
+    expect(stats.status).toBe(200);
+    expect(stats.body.data.totalActive).toBeGreaterThanOrEqual(1);
+
+    const crossCompany = await request(app)
+      .get(`/api/customers/${financeCustomerId}`)
+      .set(bearer(companyBToken));
+    expect(crossCompany.status).toBe(404);
   });
 });

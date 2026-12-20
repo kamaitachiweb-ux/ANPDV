@@ -1,7 +1,8 @@
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:4000/api";
 
-const TOKEN_KEY = "vendapro_access_token";
+const TOKEN_KEY = "anpdv_access_token";
+const LEGACY_TOKEN_KEY = "vendapro_access_token";
 
 export class ApiError extends Error {
   status: number;
@@ -19,13 +20,22 @@ export class ApiError extends Error {
 
 export function getToken(): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
+  const current = window.localStorage.getItem(TOKEN_KEY);
+  if (current) return current;
+  // Migração transparente da sessão antiga para a chave do ANPDV.
+  const legacy = window.localStorage.getItem(LEGACY_TOKEN_KEY);
+  if (legacy) {
+    window.localStorage.setItem(TOKEN_KEY, legacy);
+    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
+  }
+  return legacy;
 }
 
 export function setToken(token: string | null) {
   if (typeof window === "undefined") return;
   if (token) window.localStorage.setItem(TOKEN_KEY, token);
   else window.localStorage.removeItem(TOKEN_KEY);
+  window.localStorage.removeItem(LEGACY_TOKEN_KEY);
 }
 
 let refreshPromise: Promise<string | null> | null = null;

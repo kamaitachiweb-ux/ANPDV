@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/lib/auth-context";
@@ -15,9 +15,35 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "VendaPro — Gestão e PDV",
+  applicationName: "ANPDV",
+  title: {
+    default: "ANPDV — Gestão inteligente. Controle total.",
+    template: "%s · ANPDV",
+  },
   description:
-    "Sistema de gestão multiempresa com ponto de venda, controle de caixa e estoque.",
+    "ANPDV é o sistema de gestão comercial da ANovaStudio: PDV, estoque, caixa, financeiro, clientes e relatórios em um só lugar.",
+  authors: [{ name: "ANovaStudio" }],
+  creator: "ANovaStudio",
+  publisher: "ANovaStudio",
+  icons: {
+    icon: "/icon.svg",
+    shortcut: "/icon.svg",
+  },
+  robots: { index: false, follow: false },
+  openGraph: {
+    title: "ANPDV — Gestão inteligente. Controle total.",
+    description:
+      "ERP, PDV e gestão comercial para mercados, mercearias, depósitos, lojas e pequenos negócios.",
+    siteName: "ANPDV",
+    locale: "pt_BR",
+    type: "website",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#047857",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

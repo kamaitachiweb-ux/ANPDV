@@ -126,8 +126,9 @@ model Product {
   /// Último custo de compra (usado para pré-preencher entradas).
   lastCostCents Int   @default(0)
   /// Quantidade pode ser decimal para produtos vendidos por peso.
-  stock       Float   @default(0)
-  minStock    Float   @default(0)
+  /// No PostgreSQL usa NUMERIC(12,3); a API converte para number com 3 casas.
+  stock       Decimal @default(0) @db.Decimal(12, 3)
+  minStock    Decimal @default(0) @db.Decimal(12, 3)
   active      Boolean @default(true)
 
   createdAt DateTime @default(now())
@@ -141,6 +142,7 @@ model Product {
   @@unique([companyId, sku])
   @@unique([companyId, barcode])
   @@index([companyId, name])
+  @@index([companyId, active, stock])
   @@map("Product")
 }
 
@@ -161,9 +163,9 @@ model StockMovement {
   productId     String
   userId        String
   type          StockMovementType
-  quantity      Float
-  previousStock Float
-  newStock      Float
+  quantity      Decimal           @db.Decimal(12, 3)
+  previousStock Decimal           @db.Decimal(12, 3)
+  newStock      Decimal           @db.Decimal(12, 3)
   unitCostCents Int               @default(0)
   totalCostCents Int              @default(0)
   reason        String?
@@ -300,6 +302,8 @@ model Sale {
   @@unique([companyId, number])
   @@unique([companyId, clientRequestId])
   @@index([companyId, createdAt])
+  @@index([companyId, status, createdAt])
+  @@index([companyId, userId, createdAt])
   @@index([cashSessionId])
   @@map("Sale")
 }
@@ -310,7 +314,7 @@ model SaleItem {
   productId      String
   productName    String
   /// Pode ser decimal em produtos vendidos por peso.
-  quantity       Float
+  quantity       Decimal @db.Decimal(12, 3)
   unitPriceCents Int
   unitCostCents  Int
   discountCents  Int    @default(0)
@@ -340,6 +344,7 @@ model SalePayment {
   sale Sale @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
   @@index([saleId])
+  @@index([saleId, method])
   @@map("SalePayment")
 }
 
@@ -427,7 +432,7 @@ model PurchaseItem {
   purchaseId     String
   productId      String
   productName    String
-  quantity       Float
+  quantity       Decimal @db.Decimal(12, 3)
   unitCostCents  Int
   totalCents     Int
 
@@ -491,6 +496,7 @@ model AccountReceivable {
 
   @@index([companyId, status, dueDate])
   @@index([customerId, status])
+  @@index([companyId, customerId, status])
   @@map("accounts_receivable")
 }
 
@@ -510,5 +516,6 @@ model AuditLog {
 
   @@index([companyId, createdAt])
   @@index([companyId, entity, entityId])
+  @@index([companyId, action, createdAt])
   @@map("AuditLog")
 }

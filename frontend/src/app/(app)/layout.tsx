@@ -2,7 +2,8 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Loader2, LogOut, ScanBarcode } from "lucide-react";
+import { AlertTriangle, Loader2, LogOut } from "lucide-react";
+import { AnpdvMark } from "@/components/brand/anpdv-logo";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth-context";
@@ -18,9 +19,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (loading || !user || !company) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background">
-        <div className="flex size-12 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/25">
-          <ScanBarcode className="size-6" />
-        </div>
+        <AnpdvMark className="size-12 shadow-lg shadow-emerald-900/20" />
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> Carregando seu ambiente...
         </div>

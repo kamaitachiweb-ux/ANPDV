@@ -9,6 +9,7 @@ import { endOfDateSaoPaulo, startOfDateSaoPaulo } from "../../lib/dates.js";
 import {
   movementTotalCostCents,
   roundQuantity,
+  toQuantity,
   weightedAverageCostCents,
 } from "../../services/stock.js";
 import {
@@ -95,7 +96,7 @@ stockRouter.post(
       });
       if (!product) throw notFound("Produto não encontrado.");
 
-      const previousStock = product.stock;
+      const previousStock = toQuantity(product.stock);
       const newStock = roundQuantity(previousStock + input.quantity);
       const unitCostCents = input.unitCostCents ?? product.costCents;
       const newCost = weightedAverageCostCents({
@@ -167,7 +168,7 @@ stockRouter.post(
       });
       if (!product) throw notFound("Produto não encontrado.");
 
-      const previousStock = product.stock;
+      const previousStock = toQuantity(product.stock);
       const newStock = roundQuantity(previousStock - input.quantity);
       if (newStock < 0 && !auth.company.allowNegativeStock) {
         throw new ApiError(
@@ -234,7 +235,7 @@ stockRouter.post(
       });
       if (!product) throw notFound("Produto não encontrado.");
 
-      const previousStock = product.stock;
+      const previousStock = toQuantity(product.stock);
       const delta = roundQuantity(input.countedStock - previousStock);
 
       if (delta === 0) {

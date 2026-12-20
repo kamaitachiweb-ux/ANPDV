@@ -5,6 +5,7 @@ import morgan from "morgan";
 import cookieParser from "cookie-parser";
 import { env } from "./config/env.js";
 import { errorHandler } from "./lib/http.js";
+import { serializeDecimals } from "./lib/serialize.js";
 import { requireActiveSubscription, requireAuth } from "./middleware/auth.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { companyRouter } from "./modules/company/company.routes.js";
@@ -32,6 +33,11 @@ export function createApp() {
   );
   app.use(express.json({ limit: "2mb" }));
   app.use(cookieParser());
+  app.use((_req, res, next) => {
+    const originalJson = res.json.bind(res);
+    res.json = ((body: unknown) => originalJson(serializeDecimals(body))) as typeof res.json;
+    next();
+  });
   if (env.NODE_ENV !== "test") {
     app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
   }

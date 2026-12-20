@@ -204,6 +204,46 @@ export interface Customer {
   updatedAt?: string;
 }
 
+export interface CustomerSaleSummary {
+  id: string;
+  number: number;
+  status: "CONCLUIDA" | "CANCELADA";
+  totalCents: number;
+  createdAt: string;
+  payments: Array<{ method: PaymentMethod; amountCents: number }>;
+}
+
+export interface CustomerReceivableSummary {
+  id: string;
+  amountCents: number;
+  dueDate: string;
+  status: ReceivableStatus;
+  paidAt: string | null;
+  paymentMethod: PaymentMethod | null;
+  installments: number;
+}
+
+export interface CustomerDetail
+  extends Omit<Customer, "openBalanceCents" | "availableCreditCents"> {
+  openBalanceCents: number;
+  availableCreditCents: number | null;
+  sales: CustomerSaleSummary[];
+  receivables: CustomerReceivableSummary[];
+  stats: {
+    salesCount: number;
+    totalPurchasedCents: number;
+    lastPurchaseAt: string | null;
+    openBalanceCents: number;
+  };
+}
+
+export interface CustomerStats {
+  totalActive: number;
+  withCreditLimit: number;
+  openBalanceCents: number;
+  overdueCount: number;
+}
+
 export type ReceivableStatus = "PENDENTE" | "PAGO" | "ATRASADO";
 
 export interface AccountReceivable {

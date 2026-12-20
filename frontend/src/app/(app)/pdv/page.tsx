@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AnpdvMark } from "@/components/brand/anpdv-logo";
 import { OpenCashDialog } from "@/components/cash-dialogs";
 import { PaymentDialog, type PaymentExtra, type PaymentInput } from "@/components/pdv/payment-dialog";
 import { ProductSearchModal } from "@/components/pdv/product-search-modal";
@@ -515,11 +516,9 @@ export default function PdvPage() {
             title="Voltar ao painel"
           >
             <ArrowLeft className="size-4 text-slate-400" />
-            <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-500 text-white">
-              <ScanBarcode className="size-5" />
-            </div>
+            <AnpdvMark className="size-9" />
             <div className="hidden sm:block">
-              <p className="text-sm font-bold leading-tight">VendaPro · PDV</p>
+              <p className="text-sm font-bold leading-tight">ANPDV · PDV</p>
               <p className="text-[10px] text-slate-400">{company?.name}</p>
             </div>
           </Link>

@@ -10,7 +10,7 @@ import {
   startOfDateSaoPaulo,
   startOfTodaySaoPaulo,
 } from "../../lib/dates.js";
-import { lineTotalCents, roundQuantity } from "../../services/stock.js";
+import { lineTotalCents, roundQuantity, toQuantity } from "../../services/stock.js";
 import type { CancelSaleInput, CreateSaleInput } from "./sales.schemas.js";
 
 export const saleDetailInclude = {
@@ -415,8 +415,8 @@ export async function createSale(
         throw new ApiError(
           409,
           "ESTOQUE_INSUFICIENTE",
-          `Estoque insuficiente para "${product.name}". Disponível: ${product.stock}.`,
-          { productId: product.id, available: product.stock, requested: item.quantity },
+          `Estoque insuficiente para "${product.name}". Disponível: ${toQuantity(product.stock)}.`,
+          { productId: product.id, available: toQuantity(product.stock), requested: item.quantity },
         );
       }
     } else {
@@ -430,9 +430,9 @@ export async function createSale(
       where: { id: item.productId },
       select: { stock: true },
     });
-    item.newStock = roundQuantity(updated?.stock ?? 0);
+    item.newStock = roundQuantity(toQuantity(updated?.stock ?? 0));
     item.previousStock = roundQuantity(item.newStock + item.quantity);
-    if (updated && Math.abs(updated.stock - item.newStock) > 1e-9) {
+    if (updated && Math.abs(toQuantity(updated.stock) - item.newStock) > 1e-9) {
       await tx.product.update({
         where: { id: item.productId },
         data: { stock: item.newStock },
@@ -542,14 +542,15 @@ export async function cancelSale(
   }
 
   for (const item of sale.items) {
+    const quantity = toQuantity(item.quantity);
     const updated = await tx.product.update({
       where: { id: item.productId },
-      data: { stock: { increment: item.quantity } },
+      data: { stock: { increment: quantity } },
       select: { stock: true },
     });
-    const newStock = roundQuantity(updated.stock);
-    const previousStock = roundQuantity(newStock - item.quantity);
-    if (Math.abs(newStock - updated.stock) > 1e-9) {
+    const newStock = roundQuantity(toQuantity(updated.stock));
+    const previousStock = roundQuantity(newStock - quantity);
+    if (Math.abs(newStock - toQuantity(updated.stock)) > 1e-9) {
       await tx.product.update({
         where: { id: item.productId },
         data: { stock: newStock },
@@ -561,11 +562,11 @@ export async function cancelSale(
         productId: item.productId,
         userId,
         type: "ESTORNO_VENDA",
-        quantity: item.quantity,
+        quantity,
         previousStock,
         newStock,
         unitCostCents: item.unitCostCents,
-        totalCostCents: Math.round(item.unitCostCents * item.quantity),
+        totalCostCents: Math.round(item.unitCostCents * quantity),
         reason: `Cancelamento da venda ${saleNumber(sale)}: ${payload.reason}`,
         saleId: sale.id,
       },

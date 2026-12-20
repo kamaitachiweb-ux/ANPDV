@@ -6,7 +6,7 @@ import { ApiError, badRequest, conflict, notFound } from "../../lib/errors.js";
 import { routeParam } from "../../lib/route-param.js";
 import { requireRole } from "../../middleware/auth.js";
 import { recordAudit, clientIp } from "../../services/audit.js";
-import { roundQuantity } from "../../services/stock.js";
+import { roundQuantity, toQuantity } from "../../services/stock.js";
 import {
   createProductSchema,
   importProductsSchema,
@@ -286,18 +286,19 @@ productsRouter.post(
         },
       });
 
-      if (created.stock > 0) {
+      if (toQuantity(created.stock) > 0) {
+        const stockQuantity = toQuantity(created.stock);
         await tx.stockMovement.create({
           data: {
             companyId: auth.companyId,
             productId: created.id,
             userId: auth.userId,
             type: "ENTRADA",
-            quantity: created.stock,
+            quantity: stockQuantity,
             previousStock: 0,
-            newStock: created.stock,
+            newStock: stockQuantity,
             unitCostCents: created.costCents,
-            totalCostCents: Math.round(created.stock * created.costCents),
+            totalCostCents: Math.round(stockQuantity * created.costCents),
             reason: "Estoque inicial do cadastro",
           },
         });
@@ -387,7 +388,7 @@ productsRouter.post(
       });
       if (!product) throw notFound("Produto não encontrado.");
 
-      const previousStock = product.stock;
+      const previousStock = toQuantity(product.stock);
       let newStock = previousStock;
       let movementQuantity = input.quantity;
 

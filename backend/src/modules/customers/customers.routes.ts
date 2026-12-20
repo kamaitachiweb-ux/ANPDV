@@ -132,6 +132,117 @@ customersRouter.post(
   }),
 );
 
+customersRouter.get(
+  "/stats",
+  asyncHandler(async (req, res) => {
+    const auth = req.auth!;
+    const [totalActive, withCreditLimit, openAggregate, overdueCount] = await Promise.all([
+      prisma.customer.count({ where: { companyId: auth.companyId, active: true } }),
+      prisma.customer.count({
+        where: { companyId: auth.companyId, active: true, creditLimitCents: { not: null } },
+      }),
+      prisma.accountReceivable.aggregate({
+        where: {
+          companyId: auth.companyId,
+          status: { in: ["PENDENTE", "ATRASADO"] },
+        },
+        _sum: { amountCents: true },
+      }),
+      prisma.accountReceivable.count({
+        where: { companyId: auth.companyId, status: "ATRASADO" },
+      }),
+    ]);
+
+    res.json({
+      data: {
+        totalActive,
+        withCreditLimit,
+        openBalanceCents: openAggregate._sum.amountCents ?? 0,
+        overdueCount,
+      },
+    });
+  }),
+);
+
+customersRouter.get(
+  "/:id",
+  asyncHandler(async (req, res) => {
+    const auth = req.auth!;
+    const id = routeParam(req.params, "id");
+
+    const customer = await prisma.customer.findFirst({
+      where: { id, companyId: auth.companyId },
+      include: {
+        sales: {
+          orderBy: { createdAt: "desc" },
+          take: 20,
+          select: {
+            id: true,
+            number: true,
+            status: true,
+            totalCents: true,
+            createdAt: true,
+            payments: { select: { method: true, amountCents: true } },
+          },
+        },
+        receivables: {
+          orderBy: { dueDate: "desc" },
+          take: 20,
+          select: {
+            id: true,
+            amountCents: true,
+            dueDate: true,
+            status: true,
+            paidAt: true,
+            paymentMethod: true,
+            installments: true,
+          },
+        },
+      },
+    });
+    if (!customer) throw notFound("Cliente não encontrado.");
+
+    const [salesAggregate, openAggregate] = await Promise.all([
+      prisma.sale.aggregate({
+        where: {
+          companyId: auth.companyId,
+          customerId: customer.id,
+          status: "CONCLUIDA",
+        },
+        _count: { _all: true },
+        _sum: { totalCents: true },
+        _max: { createdAt: true },
+      }),
+      prisma.accountReceivable.aggregate({
+        where: {
+          companyId: auth.companyId,
+          customerId: customer.id,
+          status: { in: ["PENDENTE", "ATRASADO"] },
+        },
+        _sum: { amountCents: true },
+      }),
+    ]);
+
+    const openBalanceCents = openAggregate._sum.amountCents ?? 0;
+    res.json({
+      data: {
+        ...customer,
+        openBalanceCents,
+        availableCreditCents:
+          customer.creditLimitCents === null
+            ? null
+            : Math.max(0, customer.creditLimitCents - openBalanceCents),
+        stats: {
+          salesCount: salesAggregate._count._all,
+          totalPurchasedCents: salesAggregate._sum.totalCents ?? 0,
+          lastPurchaseAt: salesAggregate._max.createdAt,
+          openBalanceCents,
+        },
+      },
+    });
+  }),
+);
+
 customersRouter.patch(
   "/:id",
   asyncHandler(async (req, res) => {

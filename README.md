@@ -1,12 +1,20 @@
-# VendaPro — ERP/POS multiempresa
+# ANPDV — ERP, PDV e gestão comercial
 
-Sistema de estoque, vendas, caixa e compras para múltiplas empresas, com PDV,
-controle de caixa, entrada de notas, custo médio ponderado, inventário, permissões por
-cargo e auditoria.
+**ANPDV** é o sistema de gestão comercial desenvolvido pela **ANovaStudio** para
+mercados, mercearias, depósitos, lojas e pequenos negócios.
 
-> Esta pasta estava vazia quando o trabalho começou. A base necessária (autenticação,
-> multi-tenant, produtos, estoque, tema e dashboard) foi criada junto com o módulo de
-> vendas/caixa para que o sistema ficasse funcional e testável de ponta a ponta.
+> **Gestão inteligente. Controle total.**
+
+A base reúne PDV, estoque, compras, caixa, clientes, contas a receber, permissões por
+cargo e auditoria, com foco em operação rápida no balcão e integridade financeira.
+
+### Identidade
+
+- **Nome oficial:** ANPDV
+- **Desenvolvedora:** ANovaStudio
+- **Segmento:** ERP, PDV e gestão comercial
+- **Assinatura:** ANPDV — Desenvolvido pela ANovaStudio
+- **Página institucional:** `/sobre`
 
 ## Stack
 
@@ -23,25 +31,28 @@ cargo e auditoria.
 backend/
   prisma/schema.prisma        # multi-tenant, produtos, estoque, caixa, vendas, auditoria
   prisma/migrations/          # migrations versionadas
-  prisma/seed.ts              # empresa demo, usuários e produtos
+  prisma/seed.ts              # empresa demo, usuários, produtos e clientes
+  scripts/backup-db.ts        # backup lógico do banco (JSON)
+  scripts/restore-db.ts       # restore conferido por contagem de registros
   src/modules/auth            # login, refresh token rotativo, registro
   src/modules/products        # catálogo, código de barras, ajuste de estoque e CSV
   src/modules/suppliers       # fornecedores (inativação sem apagar histórico)
   src/modules/purchases       # notas de compra, confirmação, cancelamento e pagamento
   src/modules/stock           # entradas avulsas, baixas, inventário e histórico
-  src/modules/customers       # clientes e limite de crédito
+  src/modules/customers       # clientes, limite de crédito, estatísticas e histórico
   src/modules/receivables     # contas a receber / fiados
   src/modules/cash            # abertura, sangria, reforço, fechamento e histórico
   src/modules/sales           # venda transacional, pagamento misto, cancelamento
   src/modules/users           # equipe e permissões
   src/modules/dashboard       # indicadores do dia
-  src/services/stock.ts       # custo médio ponderado e bloqueio de produtos
+  src/services/stock.ts       # custo médio, arredondamento e conversão de quantidades
   src/middleware/auth.ts      # JWT, tenant, assinatura e cargos
   tests/                      # testes unitários + integração real com PostgreSQL
 frontend/
   src/app/(app)/pdv           # PDV com atalhos, carrinho, descontos e pagamento
   src/app/(app)/caixa         # caixa atual, movimentações e histórico
   src/app/(app)/vendas        # histórico, detalhe, cancelamento e cupom
+  src/app/(app)/clientes      # cadastro, limite, histórico e fiados do cliente
   src/app/(app)/produtos      # catálogo, custo médio e ajuste de estoque
   src/app/(app)/produtos/importar # prévia e importação de produtos por CSV
   src/app/(app)/fornecedores  # cadastro e inativação de fornecedores
@@ -50,7 +61,9 @@ frontend/
   src/app/(app)/movimentacoes # histórico de estoque, entrada avulsa, baixa e inventário
   src/app/(app)/usuarios      # gestão da equipe (ADMIN)
   src/app/(app)/configuracoes # estoque negativo e limites de desconto
+  src/app/(app)/sobre         # página institucional do ANPDV e da ANovaStudio
   src/app/cupom/[id]          # comprovante não fiscal para impressão
+  src/components/brand        # marca, símbolo e assinatura ANPDV
 ```
 
 ## Como rodar
@@ -202,12 +215,32 @@ sistema antes de vender.
 - Auditoria (`audit_logs`) de login, caixa, sangria, reforço, venda, cancelamento,
   fornecedores, notas de compra, estoque, clientes, fiados, importação, equipe e
   configurações.
-- Valores monetários em **centavos inteiros** no banco; quantidades de estoque aceitam até
-  3 casas decimais (peso/litro) e são arredondadas no servidor.
+- Valores monetários em **centavos inteiros** no banco; quantidades de estoque são
+  gravadas em **NUMERIC(12,3)** e convertidas para `number` na API, com até 3 casas
+  decimais (peso/litro).
 - Custo médio ponderado e último custo gravados na mesma transação da confirmação da nota.
 - Estoque negativo configurável por empresa; quando bloqueado, o `UPDATE` condicional
   impede saldo negativo mesmo com concorrência. Cancelamento de compra sempre exige saldo.
 - Datas de relatório tratadas em `America/Sao_Paulo`.
+
+## Backup e restauração
+
+O projeto inclui backup lógico em JSON e restore com conferência de contagens:
+
+```bash
+# Gera backend/backups/anpdv-<data>.json
+npm --prefix backend run db:backup
+
+# Restaura no banco atual (operação destrutiva; exige --yes)
+npm --prefix backend run db:restore -- backups/anpdv-<data>.json --yes
+
+# Restaura em um banco separado, útil para testar o backup
+npm --prefix backend run db:restore -- backups/anpdv-<data>.json --yes \
+  --target-url="postgresql://postgres:postgres@127.0.0.1:5433/erp_restore?schema=public"
+```
+
+Para produção, use `pg_dump` ou o backup automático do PostgreSQL gerenciado. O script
+JSON é adequado ao ambiente local e a volumes pequenos.
 
 ## Como testar passo a passo
 
@@ -245,7 +278,7 @@ npm test
 
 Os testes sobem um PostgreSQL embutido separado (porta 55432), aplicam todas as
 migrations em um banco novo, criam duas empresas e exercitam via HTTP. Atualmente são
-**37 testes** (28 de integração + 9 unitários).
+**40 testes** (29 de integração + 11 unitários).
 
 - login, refresh token e isolamento entre empresas;
 - bloqueio de venda sem caixa;
@@ -265,6 +298,8 @@ migrations em um banco novo, criam duas empresas e exercitam via HTTP. Atualment
 - entrada avulsa, baixa manual, inventário e histórico com filtros;
 - importação CSV com relatório de erros e isolamento multi-tenant;
 - quantidade decimal, pagamento dividido (dinheiro + PIX + crédito) e troco em dinheiro;
+- histórico do cliente com estatísticas, compras, fiados e isolamento por empresa;
+- conversão de quantidades `Decimal` do Prisma para `number` na API;
 - venda a prazo, criação de conta a receber, limite de crédito e recebimento no caixa;
 - fechamento somando cada forma de pagamento e o dinheiro líquido.
 

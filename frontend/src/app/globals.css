@@ -26,26 +26,26 @@
 }
 
 :root {
-  --background: #f5f6f8;
-  --foreground: #18181b;
+  --background: #f6f7f9;
+  --foreground: #1f2937;
   --card: #ffffff;
-  --card-foreground: #18181b;
-  --primary: #059669;
+  --card-foreground: #1f2937;
+  --primary: #047857;
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #27272a;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
+  --secondary: #f3f4f6;
+  --secondary-foreground: #374151;
+  --muted: #f3f4f6;
+  --muted-foreground: #6b7280;
   --accent: #ecfdf5;
   --accent-foreground: #047857;
-  --destructive: #dc2626;
-  --border: #e4e4e7;
-  --input: #d4d4d8;
+  --destructive: #b91c1c;
+  --border: #e5e7eb;
+  --input: #d1d5db;
   --ring: #10b981;
   --sidebar: #0b1324;
   --sidebar-foreground: #e2e8f0;
-  --success: #059669;
-  --warning: #d97706;
+  --success: #047857;
+  --warning: #b45309;
 }
 
 * {
@@ -62,6 +62,27 @@ body {
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     sans-serif;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.025em;
+}
+
+/* Microinteração dos cards de indicadores. */
+.card-elevated-hover {
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+.card-elevated-hover:hover {
+  border-color: #d1d5db;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.05),
+    0 18px 40px -26px rgba(16, 24, 40, 0.28);
+  transform: translateY(-1px);
 }
 
 ::selection {

@@ -10,24 +10,32 @@ import {
   Loader2,
   Lock,
   Mail,
-  ScanBarcode,
   ShieldCheck,
   ShoppingBag,
   TrendingUp,
   Zap,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AnpdvLogo } from "@/components/brand/anpdv-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useAuth } from "@/lib/auth-context";
 import { ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import { BRAND } from "@/lib/brand";
 
 const demoUsers = [
   { role: "Admin", email: "admin@demo.com", password: "admin123" },
   { role: "Gerente", email: "gerente@demo.com", password: "gerente123" },
   { role: "Vendedor", email: "vendedor@demo.com", password: "vendedor123" },
   { role: "Estoque", email: "estoque@demo.com", password: "estoque123" },
+];
+
+const features = [
+  { icon: Zap, title: "PDV ágil", text: "Leitor de código, atalhos e teclado numérico." },
+  { icon: ShieldCheck, title: "Caixa seguro", text: "Sangria, reforço e conferência no fechamento." },
+  { icon: ShoppingBag, title: "Estoque em dia", text: "Baixa automática e alertas de reposição." },
+  { icon: TrendingUp, title: "Gestão completa", text: "Vendas, custos, lucro e contas a receber." },
 ];
 
 export default function LoginPage() {
@@ -61,91 +69,93 @@ export default function LoginPage() {
     }
   }
 
-  function fillDemo(user: (typeof demoUsers)[number]) {
+  function fillDemo(demo: (typeof demoUsers)[number]) {
     setCompanySlug("mercado-demo");
-    setEmail(user.email);
-    setPassword(user.password);
+    setEmail(demo.email);
+    setPassword(demo.password);
     setError(null);
   }
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
-      <aside className="relative hidden overflow-hidden bg-sidebar p-12 text-sidebar-foreground lg:flex lg:flex-col lg:justify-between">
+    <div className="min-h-dvh bg-background lg:grid lg:grid-cols-[1.04fr_1fr]">
+      <aside className="relative hidden overflow-hidden bg-[#071f18] p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div
-          className="pointer-events-none absolute -right-32 -top-32 size-[420px] rounded-full bg-emerald-500/15 blur-3xl"
+          className="pointer-events-none absolute inset-0 opacity-[0.55]"
+          style={{
+            backgroundImage:
+              "linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px)",
+            backgroundSize: "46px 46px",
+          }}
           aria-hidden
         />
         <div
-          className="pointer-events-none absolute -bottom-40 -left-24 size-[380px] rounded-full bg-sky-500/10 blur-3xl"
+          className="pointer-events-none absolute -right-24 top-1/3 size-[360px] rounded-full bg-emerald-500/10 blur-3xl"
           aria-hidden
         />
 
         <div className="relative">
-          <div className="flex items-center gap-3">
-            <div className="flex size-11 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/30">
-              <ScanBarcode className="size-6" />
-            </div>
-            <div>
-              <p className="text-lg font-bold tracking-tight">VendaPro</p>
-              <p className="text-xs text-slate-400">Gestão &amp; Ponto de venda</p>
-            </div>
-          </div>
+          <AnpdvLogo variant="light" size="lg" />
 
-          <div className="mt-24 max-w-md">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-emerald-300">
-              <span className="size-1.5 rounded-full bg-emerald-400" />
-              Feito para vender mais rápido
+          <div className="mt-24 max-w-lg">
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-200">
+              <span className="size-1.5 rounded-full bg-emerald-300" />
+              {BRAND.segment}
             </span>
-            <h1 className="mt-6 text-4xl font-bold leading-[1.15] tracking-tight text-white">
-              Seu caixa, seu estoque e suas vendas em um só lugar.
+            <h1 className="mt-6 text-[42px] font-bold leading-[1.08] tracking-[-0.04em] text-white">
+              Gestão inteligente.
+              <br />
+              Controle total.
             </h1>
-            <p className="mt-4 text-sm leading-relaxed text-slate-400">
-              Abra o caixa, bipe o produto, receba em dinheiro, PIX ou cartão e feche o dia
-              com o resumo completo. Sem Planilhas.
+            <p className="mt-5 max-w-md text-sm leading-relaxed text-emerald-50/65">
+              O ANPDV reúne ponto de venda, estoque, caixa, clientes e indicadores em um
+              sistema único, rápido e feito para o balcão.
             </p>
           </div>
 
-          <div className="mt-12 grid gap-4 sm:grid-cols-2">
-            {[
-              { icon: Zap, title: "PDV ágil", text: "Atalhos, leitor de código e teclado numérico." },
-              { icon: ShieldCheck, title: "Caixa seguro", text: "Sangria, reforço e diferença no fechamento." },
-              { icon: ShoppingBag, title: "Estoque em dia", text: "Baixa automática em cada venda." },
-              { icon: TrendingUp, title: "Lucro real", text: "Custo do produto guardado na venda." },
-            ].map((feature) => (
+          <div className="mt-12 grid max-w-lg gap-3 sm:grid-cols-2">
+            {features.map((feature) => (
               <div
                 key={feature.title}
-                className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 backdrop-blur-sm"
+                className="rounded-2xl border border-white/[0.08] bg-white/[0.045] p-4 backdrop-blur-sm"
               >
-                <feature.icon className="size-5 text-emerald-400" />
+                <feature.icon className="size-5 text-emerald-300" />
                 <p className="mt-3 text-sm font-semibold text-white">{feature.title}</p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-400">{feature.text}</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-emerald-50/55">
+                  {feature.text}
+                </p>
               </div>
             ))}
           </div>
         </div>
 
-        <p className="relative text-xs text-slate-500">
-          VendaPro © {new Date().getFullYear()} — Sistema multiempresa para varejo.
-        </p>
+        <div className="relative flex items-center justify-between gap-4 text-[11px] text-emerald-50/40">
+          <span>
+            © {new Date().getFullYear()} {BRAND.name}
+          </span>
+          <span>Desenvolvido pela {BRAND.developer}</span>
+        </div>
       </aside>
 
-      <main className="flex min-h-dvh flex-col bg-background">
-        <div className="flex items-center gap-3 border-b border-border px-6 py-5 lg:hidden">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-emerald-500 text-white">
-            <ScanBarcode className="size-5" />
-          </div>
-          <div>
-            <p className="font-bold tracking-tight">VendaPro</p>
-            <p className="text-[11px] text-muted-foreground">Gestão &amp; Ponto de venda</p>
-          </div>
+      <main className="flex min-h-dvh flex-col">
+        <div className="flex items-center justify-between border-b border-border px-6 py-4 lg:hidden">
+          <AnpdvLogo size="sm" />
+          <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">
+            Acesso seguro
+          </span>
         </div>
 
         <div className="flex flex-1 items-center justify-center px-5 py-10 sm:px-8">
-          <div className="w-full max-w-[400px]">
+          <div className="w-full max-w-[420px]">
             <div className="mb-8">
-              <h2 className="text-2xl font-bold tracking-tight">Entrar na sua conta</h2>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
+                <ShieldCheck className="size-3" />
+                Ambiente protegido
+              </span>
+              <h2 className="mt-4 text-[28px] font-bold tracking-[-0.035em]">
+                Entrar na sua conta
+              </h2>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                Informe o código da empresa e suas credenciais.
+                Informe o código da empresa e suas credenciais para continuar.
               </p>
             </div>
 
@@ -210,12 +220,15 @@ export default function LoginPage() {
               </div>
 
               {error ? (
-                <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+                >
                   {error}
                 </p>
               ) : null}
 
-              <Button type="submit" size="lg" className="w-full" disabled={submitting}>
+              <Button type="submit" size="lg" className="h-11 w-full" disabled={submitting}>
                 {submitting ? (
                   <>
                     <Loader2 className="size-4 animate-spin" /> Entrando...
@@ -228,23 +241,27 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <div className="mt-8 rounded-2xl border border-border bg-card p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                Acesso de demonstração
-              </p>
+            <div className="mt-8 rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Acesso de demonstração
+                </p>
+                <span className="rounded-full bg-muted px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+                  mercado-demo
+                </span>
+              </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Empresa <span className="font-mono font-semibold text-foreground">mercado-demo</span>.
-                Clique em um perfil para preencher:
+                Clique em um perfil para preencher as credenciais.
               </p>
               <div className="mt-3 grid grid-cols-2 gap-2">
-                {demoUsers.map((user) => (
+                {demoUsers.map((demo) => (
                   <button
-                    key={user.role}
+                    key={demo.role}
                     type="button"
-                    onClick={() => fillDemo(user)}
+                    onClick={() => fillDemo(demo)}
                     className="rounded-lg border border-border bg-muted/50 px-2 py-2 text-xs font-semibold transition hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
                   >
-                    {user.role}
+                    {demo.role}
                   </button>
                 ))}
               </div>
@@ -252,6 +269,9 @@ export default function LoginPage() {
 
             <p className="mt-8 text-center text-xs text-muted-foreground">
               Acesso restrito. Cada operador deve usar o seu próprio login.
+            </p>
+            <p className="mt-2 text-center text-[10px] text-muted-foreground/70">
+              {BRAND.name} — Desenvolvido pela {BRAND.developer}
             </p>
           </div>
         </div>

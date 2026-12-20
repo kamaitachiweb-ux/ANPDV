@@ -5,6 +5,7 @@ import {
   lockProducts,
   movementTotalCostCents,
   roundQuantity,
+  toQuantity,
   weightedAverageCostCents,
 } from "../../services/stock.js";
 import type { CreatePurchaseInput } from "./purchases.schemas.js";
@@ -276,6 +277,7 @@ export async function confirmPurchase(
 
   let totalCostCents = 0;
   for (const item of purchase.items) {
+    const quantity = toQuantity(item.quantity);
     const product = await tx.product.findFirst({
       where: { id: item.productId, companyId: input.companyId },
     });
@@ -283,12 +285,12 @@ export async function confirmPurchase(
       throw notFound(`Produto "${item.productName}" não encontrado.`);
     }
 
-    const previousStock = product.stock;
-    const newStock = roundQuantity(previousStock + item.quantity);
+    const previousStock = toQuantity(product.stock);
+    const newStock = roundQuantity(previousStock + quantity);
     const newCost = weightedAverageCostCents({
       currentStock: previousStock,
       currentCostCents: product.costCents,
-      incomingQuantity: item.quantity,
+      incomingQuantity: quantity,
       incomingUnitCostCents: item.unitCostCents,
     });
 
@@ -301,7 +303,7 @@ export async function confirmPurchase(
       },
     });
 
-    const movementCost = movementTotalCostCents(item.quantity, item.unitCostCents);
+    const movementCost = movementTotalCostCents(quantity, item.unitCostCents);
     totalCostCents += movementCost;
 
     await tx.stockMovement.create({
@@ -310,7 +312,7 @@ export async function confirmPurchase(
         productId: product.id,
         userId: input.userId,
         type: "ENTRADA",
-        quantity: item.quantity,
+        quantity,
         previousStock,
         newStock,
         unitCostCents: item.unitCostCents,
@@ -387,40 +389,42 @@ export async function cancelPurchase(
       select: { id: true, name: true, stock: true },
     });
     if (!product) throw notFound(`Produto "${item.productName}" não encontrado.`);
-    products.set(product.id, product);
+    products.set(product.id, { ...product, stock: toQuantity(product.stock) });
   }
 
   // Verifica todos antes de alterar qualquer saldo.
   for (const item of purchase.items) {
+    const quantity = toQuantity(item.quantity);
     const product = products.get(item.productId)!;
-    if (product.stock + 1e-9 < item.quantity) {
+    if (product.stock + 1e-9 < quantity) {
       throw new ApiError(
         409,
         "ESTOQUE_INSUFICIENTE_ESTORNO",
-        `Não é possível cancelar: "${product.name}" tem ${product.stock} em estoque e a nota devolveria ${item.quantity}.`,
-        { productId: product.id, available: product.stock, required: item.quantity },
+        `Não é possível cancelar: "${product.name}" tem ${product.stock} em estoque e a nota devolveria ${quantity}.`,
+        { productId: product.id, available: product.stock, required: quantity },
       );
     }
   }
 
   for (const item of purchase.items) {
+    const quantity = toQuantity(item.quantity);
     const product = products.get(item.productId)!;
     const previousStock = product.stock;
-    const newStock = roundQuantity(previousStock - item.quantity);
+    const newStock = roundQuantity(previousStock - quantity);
 
     await tx.product.update({
       where: { id: product.id },
       data: { stock: newStock },
     });
 
-    const movementCost = movementTotalCostCents(item.quantity, item.unitCostCents);
+    const movementCost = movementTotalCostCents(quantity, item.unitCostCents);
     await tx.stockMovement.create({
       data: {
         companyId: input.companyId,
         productId: product.id,
         userId: input.userId,
         type: "ESTORNO_COMPRA",
-        quantity: item.quantity,
+        quantity,
         previousStock,
         newStock,
         unitCostCents: item.unitCostCents,
