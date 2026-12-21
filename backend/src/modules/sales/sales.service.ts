@@ -26,6 +26,7 @@ export const saleDetailInclude = {
       status: true,
       installments: true,
       paidAt: true,
+      canceledAt: true,
       paymentMethod: true,
     },
   },
@@ -132,7 +133,7 @@ export async function createSale(
   const productIds = payload.items.map((item) => item.productId);
   if (new Set(productIds).size !== productIds.length) {
     throw badRequest(
-      "Há produtos repetidos no carrinho. Agrupe as quantidades em um único item.",
+      "HÃ¡ produtos repetidos no carrinho. Agrupe as quantidades em um Ãºnico item.",
       "PRODUTO_DUPLICADO",
     );
   }
@@ -142,12 +143,12 @@ export async function createSale(
   });
   if (!cashSession) {
     throw conflict(
-      "Operação bloqueada: abra o seu caixa antes de vender.",
+      "OperaÃ§Ã£o bloqueada: abra o seu caixa antes de vender.",
       "CAIXA_NAO_ABERTO",
     );
   }
 
-  // Serializa operações concorrentes no caixa (fechamento, vendas e sangrias).
+  // Serializa operaÃ§Ãµes concorrentes no caixa (fechamento, vendas e sangrias).
   await tx.$queryRaw`SELECT id FROM "CashSession" WHERE id = ${cashSession.id} FOR UPDATE`;
   const lockedSession = await tx.cashSession.findUnique({ where: { id: cashSession.id } });
   if (!lockedSession || lockedSession.status !== "ABERTO") {
@@ -162,9 +163,9 @@ export async function createSale(
   const pricedItems: PricedItem[] = [];
   for (const item of payload.items) {
     const product = productMap.get(item.productId);
-    if (!product) throw notFound("Produto não encontrado.", "PRODUTO_NAO_ENCONTRADO");
+    if (!product) throw notFound("Produto nÃ£o encontrado.", "PRODUTO_NAO_ENCONTRADO");
     if (!product.active) {
-      throw badRequest(`O produto "${product.name}" está inativo.`, "PRODUTO_INATIVO");
+      throw badRequest(`O produto "${product.name}" estÃ¡ inativo.`, "PRODUTO_INATIVO");
     }
     const lineTotal = lineTotalCents(product.priceCents, item.quantity);
     const discountCents = discountFor(lineTotal, item.discount);
@@ -183,7 +184,7 @@ export async function createSale(
 
   const totals = buildSaleTotals(pricedItems, payload.discount);
 
-  // A empresa é travada pelo incremento do sequencial de vendas.
+  // A empresa Ã© travada pelo incremento do sequencial de vendas.
   const company = await tx.company.update({
     where: { id: companyId },
     data: { saleSequence: { increment: 1 } },
@@ -242,13 +243,13 @@ export async function createSale(
     );
   }
 
-  // Excesso de pagamento só pode vir do dinheiro e vira troco.
+  // Excesso de pagamento sÃ³ pode vir do dinheiro e vira troco.
   const excessCents = requestedPaidCents - totals.totalCents;
   const cashEntry = paymentsByMethod.get("DINHEIRO");
   if (excessCents > 0) {
     if (!cashEntry || excessCents > cashEntry.amountCents) {
       throw badRequest(
-        "O valor pago passou do total. O excesso só pode ser em dinheiro (troco).",
+        "O valor pago passou do total. O excesso sÃ³ pode ser em dinheiro (troco).",
         "PAGAMENTO_EXCEDENTE",
       );
     }
@@ -268,7 +269,7 @@ export async function createSale(
 
   if (cashEntry && cashEntry.receivedCents < cashEntry.amountCents) {
     throw badRequest(
-      "O valor recebido em dinheiro é menor que a parte aplicada em dinheiro.",
+      "O valor recebido em dinheiro Ã© menor que a parte aplicada em dinheiro.",
       "TROCO_INVALIDO",
     );
   }
@@ -276,7 +277,7 @@ export async function createSale(
     ? Math.max(0, cashEntry.receivedCents - cashEntry.amountCents)
     : 0;
   if (!cashEntry && changeCents !== 0) {
-    throw badRequest("Troco só pode existir para pagamento em dinheiro.", "TROCO_INVALIDO");
+    throw badRequest("Troco sÃ³ pode existir para pagamento em dinheiro.", "TROCO_INVALIDO");
   }
 
   const prazoEntry = paymentsByMethod.get("VENDA_A_PRAZO");
@@ -291,17 +292,17 @@ export async function createSale(
       throw badRequest("Venda a prazo exige data de vencimento.", "VENCIMENTO_OBRIGATORIO");
     }
     if (payload.receivableDueDate.getTime() < startOfTodaySaoPaulo().getTime()) {
-      throw badRequest("O vencimento do fiado não pode estar no passado.", "VENCIMENTO_INVALIDO");
+      throw badRequest("O vencimento do fiado nÃ£o pode estar no passado.", "VENCIMENTO_INVALIDO");
     }
 
     const customer = await tx.customer.findFirst({
       where: { id: payload.customerId, companyId },
     });
     if (!customer || !customer.active) {
-      throw notFound("Cliente não encontrado ou inativo.", "CLIENTE_NAO_ENCONTRADO");
+      throw notFound("Cliente nÃ£o encontrado ou inativo.", "CLIENTE_NAO_ENCONTRADO");
     }
 
-    // Serializa vendas a prazo do mesmo cliente para o limite não ser furado em corrida.
+    // Serializa vendas a prazo do mesmo cliente para o limite nÃ£o ser furado em corrida.
     await tx.$queryRaw`SELECT id FROM "Customer" WHERE id = ${customer.id} AND "companyId" = ${companyId} FOR UPDATE`;
 
     if (customer.creditLimitCents !== null) {
@@ -309,7 +310,7 @@ export async function createSale(
         where: {
           companyId,
           customerId: customer.id,
-          status: { in: ["PENDENTE", "ATRASADO"] },
+          status: { in: ["PENDENTE", "ATRASADA"] },
         },
         _sum: { amountCents: true },
       });
@@ -319,7 +320,7 @@ export async function createSale(
         throw new ApiError(
           409,
           "CREDITO_EXCEDIDO",
-          `Limite de crédito excedido. Disponível: ${formatCents(Math.max(0, available))}.`,
+          `Limite de crÃ©dito excedido. DisponÃ­vel: ${formatCents(Math.max(0, available))}.`,
           {
             creditLimitCents: customer.creditLimitCents,
             usedCents,
@@ -335,7 +336,7 @@ export async function createSale(
     const customer = await tx.customer.findFirst({
       where: { id: payload.customerId, companyId },
     });
-    if (!customer) throw notFound("Cliente não encontrado.", "CLIENTE_NAO_ENCONTRADO");
+    if (!customer) throw notFound("Cliente nÃ£o encontrado.", "CLIENTE_NAO_ENCONTRADO");
     customerId = customer.id;
     customerName = customer.name;
   }
@@ -399,7 +400,7 @@ export async function createSale(
     });
   }
 
-  // Baixa de estoque condicional: no modo bloqueante o UPDATE só afeta linha com saldo.
+  // Baixa de estoque condicional: no modo bloqueante o UPDATE sÃ³ afeta linha com saldo.
   for (const item of pricedItems) {
     if (!company.allowNegativeStock) {
       const result = await tx.product.updateMany({
@@ -415,7 +416,7 @@ export async function createSale(
         throw new ApiError(
           409,
           "ESTOQUE_INSUFICIENTE",
-          `Estoque insuficiente para "${product.name}". Disponível: ${toQuantity(product.stock)}.`,
+          `Estoque insuficiente para "${product.name}". DisponÃ­vel: ${toQuantity(product.stock)}.`,
           { productId: product.id, available: toQuantity(product.stock), requested: item.quantity },
         );
       }
@@ -456,8 +457,8 @@ export async function createSale(
     });
   }
 
-  // O dinheiro que fica na gaveta é o valor aplicado da venda: o cliente
-  // entrega `receivedCents` e recebe o troco de volta. O troco não altera o líquido.
+  // O dinheiro que fica na gaveta Ã© o valor aplicado da venda: o cliente
+  // entrega `receivedCents` e recebe o troco de volta. O troco nÃ£o altera o lÃ­quido.
   const netCashCents = cashEntry ? cashEntry.amountCents : 0;
   if (netCashCents > 0) {
     await tx.cashMovement.create({
@@ -526,19 +527,24 @@ export async function cancelSale(
     where: { id: input.saleId, companyId },
     include: { items: true, payments: true, receivable: true },
   });
-  if (!sale) throw notFound("Venda não encontrada.");
+  if (!sale) throw notFound("Venda nÃ£o encontrada.");
   if (sale.status === "CANCELADA") {
-    throw conflict("Esta venda já foi cancelada.", "VENDA_JA_CANCELADA");
+    throw conflict("Esta venda jÃ¡ foi cancelada.", "VENDA_JA_CANCELADA");
   }
 
   if (sale.receivable) {
     if (sale.receivable.status === "PAGO") {
       throw conflict(
-        "O fiado desta venda já foi recebido. Não é possível cancelar sem estornar o recebimento.",
+        "O fiado desta venda jÃ¡ foi recebido. NÃ£o Ã© possÃ­vel cancelar sem estornar o recebimento.",
         "FIADO_JA_RECEBIDO",
       );
     }
-    await tx.accountReceivable.delete({ where: { id: sale.receivable.id } });
+    // O fiado Ã© estornado (CANCELADA), nunca apagado: o histÃ³rico do
+    // cliente precisa continuar mostrando a venda a prazo cancelada.
+    await tx.accountReceivable.update({
+      where: { id: sale.receivable.id },
+      data: { status: "CANCELADA", canceledAt: new Date() },
+    });
   }
 
   for (const item of sale.items) {
@@ -582,7 +588,7 @@ export async function cancelSale(
     const originalSession = await tx.cashSession.findUnique({
       where: { id: sale.cashSessionId },
     });
-    if (!originalSession) throw notFound("Sessão de caixa da venda não encontrada.");
+    if (!originalSession) throw notFound("SessÃ£o de caixa da venda nÃ£o encontrada.");
 
     let refundSessionId: string | null = null;
 
@@ -595,14 +601,14 @@ export async function cancelSale(
     }
 
     if (!refundSessionId) {
-      // A sessão original está fechada (somente leitura). O estorno em dinheiro
-      // precisa sair de um caixa aberto do operador que está cancelando.
+      // A sessÃ£o original estÃ¡ fechada (somente leitura). O estorno em dinheiro
+      // precisa sair de um caixa aberto do operador que estÃ¡ cancelando.
       const operatorSession = await tx.cashSession.findFirst({
         where: { companyId, userId, status: "ABERTO" },
       });
       if (!operatorSession) {
         throw conflict(
-          "A sessão original já foi fechada. Abra um caixa para registrar o estorno em dinheiro.",
+          "A sessÃ£o original jÃ¡ foi fechada. Abra um caixa para registrar o estorno em dinheiro.",
           "CAIXA_NECESSARIO_PARA_ESTORNO",
         );
       }
@@ -653,6 +659,7 @@ export async function cancelSale(
         reason: payload.reason,
         cashRefundCents: cashToRefund,
         receivableCancelled: Boolean(sale.receivable),
+        receivableStatus: sale.receivable ? "CANCELADA" : null,
       },
       ip: ip ?? null,
     },
@@ -663,7 +670,7 @@ export async function cancelSale(
 
 /**
  * Descarte de uma venda ainda em andamento (carrinho cancelado pelo operador).
- * Não cria registro de venda: apenas guarda a auditoria do descarte.
+ * NÃ£o cria registro de venda: apenas guarda a auditoria do descarte.
  */
 export async function discardSale(
   tx: Prisma.TransactionClient,
@@ -701,9 +708,9 @@ export async function getSaleDetail(
     where: { id: input.id, companyId: input.companyId },
     include: saleDetailInclude,
   });
-  if (!sale) throw notFound("Venda não encontrada.");
+  if (!sale) throw notFound("Venda nÃ£o encontrada.");
   if (input.role === "VENDEDOR" && sale.userId !== input.userId) {
-    throw forbidden("Você só pode consultar as suas vendas.");
+    throw forbidden("VocÃª sÃ³ pode consultar as suas vendas.");
   }
   return sale;
 }

@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import {
-  Ban,
   CalendarDays,
   Eye,
   Filter,
@@ -17,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
+import { CancelSaleDialog } from "@/components/pdv/cancel-sale-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,7 +24,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -37,7 +36,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -55,6 +53,7 @@ import {
   formatDateTime,
   formatTime,
   paymentLabel,
+  receivableStatusLabel,
   saleStatusLabel,
   todayISO,
 } from "@/lib/format";
@@ -85,8 +84,6 @@ export default function SalesPage() {
 
   const [detailId, setDetailId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<SaleListItem | null>(null);
-  const [cancelReason, setCancelReason] = useState("");
-  const [canceling, setCanceling] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
@@ -124,18 +121,12 @@ export default function SalesPage() {
   const sales = data?.data ?? [];
   const totalPages = Math.max(1, Math.ceil((data?.meta?.total ?? 0) / 12));
 
-  async function cancelSale() {
+  async function cancelSale(reason: string) {
     if (!cancelTarget) return;
-    if (cancelReason.trim().length < 3) {
-      toast.error("Informe o motivo do cancelamento.");
-      return;
-    }
-    setCanceling(true);
     try {
-      await api.post(`/sales/${cancelTarget.id}/cancel`, { reason: cancelReason.trim() });
+      await api.post(`/sales/${cancelTarget.id}/cancel`, { reason });
       toast.success("Venda cancelada. Estoque e caixa estornados.");
       setCancelTarget(null);
-      setCancelReason("");
       await Promise.all([
         mutate(),
         refreshSales(),
@@ -144,9 +135,10 @@ export default function SalesPage() {
         refreshProducts(),
       ]);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Não foi possível cancelar a venda.");
-    } finally {
-      setCanceling(false);
+      toast.error(
+        err instanceof ApiError ? err.message : "Não foi possível cancelar a venda.",
+      );
+      throw err;
     }
   }
 
@@ -341,7 +333,6 @@ export default function SalesPage() {
                             className="text-red-600 hover:bg-red-50 hover:text-red-700"
                             title="Cancelar venda"
                             onClick={() => {
-                              setCancelReason("");
                               setCancelTarget(sale);
                             }}
                           >
@@ -384,48 +375,20 @@ export default function SalesPage() {
 
       <SaleDetailDialog id={detailId} onClose={() => setDetailId(null)} />
 
-      <Dialog
-        open={Boolean(cancelTarget)}
-        onOpenChange={(open) => (!open ? setCancelTarget(null) : undefined)}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <div className="mb-1 flex size-10 items-center justify-center rounded-xl bg-red-50 text-red-600">
-              <Ban className="size-5" />
-            </div>
-            <DialogTitle>Cancelar venda</DialogTitle>
-            <DialogDescription>
-              A venda #{cancelTarget ? String(cancelTarget.number).padStart(6, "0") : ""} será
-              cancelada. O estoque volta e o valor em dinheiro é estornado do caixa.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-2">
-            <Label htmlFor="cancel-reason">Motivo do cancelamento</Label>
-            <Textarea
-              id="cancel-reason"
-              value={cancelReason}
-              onChange={(event) => setCancelReason(event.target.value)}
-              placeholder="Ex.: cliente desistiu da compra"
-              maxLength={300}
-              autoFocus
-            />
-            <p className="text-[11px] text-muted-foreground">
-              A ação fica registrada na auditoria com o seu usuário.
-            </p>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setCancelTarget(null)}>
-              Voltar
-            </Button>
-            <Button variant="destructive" disabled={canceling} onClick={() => void cancelSale()}>
-              {canceling ? <Loader2 className="size-4 animate-spin" /> : <Ban className="size-4" />}
-              Confirmar cancelamento
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {cancelTarget ? (
+        <CancelSaleDialog
+          key={`cancel-${cancelTarget.id}`}
+          open
+          onOpenChange={(open) => {
+            if (!open) setCancelTarget(null);
+          }}
+          mode="cancel"
+          itemCount={cancelTarget._count.items}
+          totalCents={cancelTarget.totalCents}
+          saleNumber={cancelTarget.number}
+          onConfirm={cancelSale}
+        />
+      ) : null}
     </div>
   );
 }
@@ -458,18 +421,49 @@ function SaleDetailDialog({ id, onClose }: { id: string | null; onClose: () => v
               <Badge variant={data.status === "CANCELADA" ? "danger" : "success"}>
                 {saleStatusLabel(data.status)}
               </Badge>
+              {data.receivable ? (
+                <Badge
+                  variant={
+                    data.receivable.status === "CANCELADA"
+                      ? "danger"
+                      : data.receivable.status === "PAGO"
+                        ? "success"
+                        : "warning"
+                  }
+                >
+                  A PRAZO · {receivableStatusLabel(data.receivable.status)}
+                </Badge>
+              ) : null}
               {data.customer ? (
                 <span className="text-xs text-sky-700">Cliente: {data.customer.name}</span>
               ) : null}
-              {data.receivable ? (
-                <span className="text-xs text-amber-700">
-                  Fiado vence {formatDate(data.receivable.dueDate)} · {data.receivable.status}
+              {data.receivable && data.receivable.status !== "CANCELADA" ? (
+                <span className="text-xs text-muted-foreground">
+                  Vence {formatDate(data.receivable.dueDate)} ·{" "}
+                  {data.receivable.installments}x
                 </span>
               ) : null}
-              {data.cancelReason ? (
-                <span className="text-xs text-red-600">Motivo: {data.cancelReason}</span>
-              ) : null}
             </div>
+
+            {data.status === "CANCELADA" ? (
+              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-red-700">
+                  Venda cancelada
+                </p>
+                <p className="mt-1 text-sm font-medium text-red-800">
+                  Motivo: {data.cancelReason ?? "não informado"}
+                </p>
+                <p className="text-xs text-red-700">
+                  {data.canceledBy?.name ? `Por ${data.canceledBy.name}` : ""}
+                  {data.canceledAt ? ` · ${formatDateTime(data.canceledAt)}` : ""}
+                </p>
+                {data.receivable?.status === "CANCELADA" ? (
+                  <p className="mt-1 text-xs font-semibold text-red-700">
+                    O fiado vinculado foi estornado e segue no extrato como cancelado.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
             <div className="overflow-hidden rounded-xl border border-border">
               <Table>

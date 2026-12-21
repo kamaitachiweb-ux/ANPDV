@@ -1213,6 +1213,83 @@ describe("PDV: troco, pagamento dividido, fiado e fechamento", () => {
     expect(toQuantity(product.stock)).toBeCloseTo(96.5, 3);
   });
 
+  it("cancela venda a prazo estornando o fiado sem apagar o registro", async () => {
+    const sale = await request(app)
+      .post("/api/sales")
+      .set(bearer(sellerToken))
+      .send({
+        items: [{ productId: posProductId, quantity: 1 }],
+        customerId: financeCustomerId,
+        receivableDueDate: "2026-12-30T12:00:00.000Z",
+        payments: [{ method: "VENDA_A_PRAZO", amountCents: 1_200 }],
+      });
+    expect(sale.status, JSON.stringify(sale.body)).toBe(201);
+    const receivableId = sale.body.data.receivable.id;
+    const saleId = sale.body.data.id;
+
+    const stockBefore = toQuantity(
+      (await prisma.product.findUniqueOrThrow({ where: { id: posProductId } })).stock,
+    );
+
+    const shortReason = await request(app)
+      .post(`/api/sales/${saleId}/cancel`)
+      .set(bearer(managerToken))
+      .send({ reason: "curto" });
+    expect(shortReason.status).toBe(400);
+
+    const sellerCancel = await request(app)
+      .post(`/api/sales/${saleId}/cancel`)
+      .set(bearer(sellerToken))
+      .send({ reason: "Tentativa do vendedor no caixa" });
+    expect(sellerCancel.status).toBe(403);
+
+    const cancel = await request(app)
+      .post(`/api/sales/${saleId}/cancel`)
+      .set(bearer(managerToken))
+      .send({ reason: "Cliente desistiu da compra no caixa" });
+    expect(cancel.status, JSON.stringify(cancel.body)).toBe(200);
+    expect(cancel.body.data.status).toBe("CANCELADA");
+    expect(cancel.body.data.cancelReason).toBe("Cliente desistiu da compra no caixa");
+    expect(cancel.body.data.canceledBy.name).toBeTruthy();
+    expect(cancel.body.data.canceledAt).not.toBeNull();
+
+    // O fiado é estornado (CANCELADA), nunca apagado.
+    const receivable = await prisma.accountReceivable.findUniqueOrThrow({
+      where: { id: receivableId },
+    });
+    expect(receivable.status).toBe("CANCELADA");
+    expect(receivable.canceledAt).not.toBeNull();
+
+    const stockAfter = toQuantity(
+      (await prisma.product.findUniqueOrThrow({ where: { id: posProductId } })).stock,
+    );
+    expect(stockAfter).toBeCloseTo(stockBefore + 1, 3);
+
+    const open = await request(app)
+      .get("/api/receivables")
+      .query({ status: "open" })
+      .set(bearer(sellerToken));
+    expect(open.body.data.some((row: { id: string }) => row.id === receivableId)).toBe(false);
+
+    const all = await request(app)
+      .get("/api/receivables")
+      .query({ status: "all" })
+      .set(bearer(sellerToken));
+    const cancelledRow = all.body.data.find((row: { id: string }) => row.id === receivableId);
+    expect(cancelledRow).toBeTruthy();
+    expect(cancelledRow.status).toBe("CANCELADA");
+
+    const audit = await prisma.auditLog.findFirst({
+      where: { companyId: companyA.id, action: "VENDA_CANCELADA", entityId: saleId },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(audit).not.toBeNull();
+    expect(audit?.metadata).toMatchObject({
+      receivableCancelled: true,
+      receivableStatus: "CANCELADA",
+    });
+  });
+
   it("recebe fiado em dinheiro no caixa e não permite cancelar venda já recebida", async () => {
     const received = await request(app)
       .post(`/api/receivables/${fiadoReceivableId}/receive`)

@@ -470,7 +470,8 @@ model Customer {
 enum ReceivableStatus {
   PENDENTE
   PAGO
-  ATRASADO
+  ATRASADA
+  CANCELADA
 }
 
 model AccountReceivable {
@@ -483,6 +484,8 @@ model AccountReceivable {
   status         ReceivableStatus @default(PENDENTE)
   installments   Int              @default(1)
   paidAt         DateTime?
+  /// Data do cancelamento por estorno da venda (o registro é preservado).
+  canceledAt     DateTime?
   paidByUserId   String?
   paymentMethod  PaymentMethod?
   createdAt      DateTime         @default(now())

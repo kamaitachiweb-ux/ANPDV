@@ -22,7 +22,7 @@ function normalizeDocument(value: string | null | undefined): string | null | un
   const digits = value.replace(/\D/g, "");
   if (digits.length === 0) return null;
   if (digits.length !== 11 && digits.length !== 14) {
-    throw badRequest("CPF/CNPJ deve ter 11 ou 14 dígitos.", "DOCUMENTO_INVALIDO");
+    throw badRequest("CPF/CNPJ deve ter 11 ou 14 dÃ­gitos.", "DOCUMENTO_INVALIDO");
   }
   return digits;
 }
@@ -65,7 +65,7 @@ customersRouter.get(
             where: {
               companyId: auth.companyId,
               customerId: { in: customers.map((customer) => customer.id) },
-              status: { in: ["PENDENTE", "ATRASADO"] },
+              status: { in: ["PENDENTE", "ATRASADA"] },
             },
             _sum: { amountCents: true },
           })
@@ -102,7 +102,7 @@ customersRouter.post(
       const duplicate = await prisma.customer.findFirst({
         where: { companyId: auth.companyId, document },
       });
-      if (duplicate) throw conflict("Já existe um cliente com este CPF/CNPJ.", "CLIENTE_DUPLICADO");
+      if (duplicate) throw conflict("JÃ¡ existe um cliente com este CPF/CNPJ.", "CLIENTE_DUPLICADO");
     }
 
     const customer = await prisma.$transaction(async (tx) => {
@@ -144,12 +144,12 @@ customersRouter.get(
       prisma.accountReceivable.aggregate({
         where: {
           companyId: auth.companyId,
-          status: { in: ["PENDENTE", "ATRASADO"] },
+          status: { in: ["PENDENTE", "ATRASADA"] },
         },
         _sum: { amountCents: true },
       }),
       prisma.accountReceivable.count({
-        where: { companyId: auth.companyId, status: "ATRASADO" },
+        where: { companyId: auth.companyId, status: "ATRASADA" },
       }),
     ]);
 
@@ -200,7 +200,7 @@ customersRouter.get(
         },
       },
     });
-    if (!customer) throw notFound("Cliente não encontrado.");
+    if (!customer) throw notFound("Cliente nÃ£o encontrado.");
 
     const [salesAggregate, openAggregate] = await Promise.all([
       prisma.sale.aggregate({
@@ -217,7 +217,7 @@ customersRouter.get(
         where: {
           companyId: auth.companyId,
           customerId: customer.id,
-          status: { in: ["PENDENTE", "ATRASADO"] },
+          status: { in: ["PENDENTE", "ATRASADA"] },
         },
         _sum: { amountCents: true },
       }),
@@ -252,14 +252,14 @@ customersRouter.patch(
     const target = await prisma.customer.findFirst({
       where: { id, companyId: auth.companyId },
     });
-    if (!target) throw notFound("Cliente não encontrado.");
+    if (!target) throw notFound("Cliente nÃ£o encontrado.");
 
     const document = normalizeDocument(input.document);
     if (document) {
       const duplicate = await prisma.customer.findFirst({
         where: { companyId: auth.companyId, document, id: { not: target.id } },
       });
-      if (duplicate) throw conflict("Já existe um cliente com este CPF/CNPJ.", "CLIENTE_DUPLICADO");
+      if (duplicate) throw conflict("JÃ¡ existe um cliente com este CPF/CNPJ.", "CLIENTE_DUPLICADO");
     }
 
     const customer = await prisma.$transaction(async (tx) => {

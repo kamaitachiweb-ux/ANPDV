@@ -155,6 +155,10 @@ agrupados por seção:
   **quantidade\*código** (`5*789...`, `1,5*0045`). Quantidades decimais para peso.
 - **F10** abre modal de busca por nome, código, código de barras ou categoria, com
   navegação por ↑ ↓ e Enter. O `preventDefault` impede o menu padrão do navegador.
+- Cancelamento de venda finalizada (em **Vendas**) exige **ADMIN ou GERENTE** e motivo com
+  **mínimo de 10 caracteres**: o estoque volta, o dinheiro é estornado, a venda permanece
+  no histórico com status `CANCELADA`, motivo, autor e data/hora, e a conta a prazo
+  vinculada é **estornada** (`CANCELADA`), nunca apagada.
 - **F5** abre o pagamento (F4/F6 continuam funcionando), **F8** exclui a venda,
   **+/-** alteram a quantidade e **Esc** limpa o campo. Legenda fixa no rodapé.
 - Painel lateral com **SUBTOTAL, DESCONTO e TOTAL A PAGAR em fonte grande**, mais as cinco
@@ -197,9 +201,13 @@ agrupados por seção:
   `PaymentGateway`. Hoje a implementação é `manualGateway` (registro pelo operador, **sem
   chamada externa**); para integrar um adquirente real basta criar outra implementação e
   trocá-la em `setPaymentGateway`.
-- Fiado **não entra no caixa** até ser recebido. A tela **Fiados** lista contas em aberto,
-  atrasadas e pagas, e permite dar baixa com forma de pagamento; recebimentos em dinheiro
-  entram no caixa, os demais ficam registrados no histórico da sessão.
+- Fiado **não entra no caixa** até ser recebido. A tela **Contas a Receber** lista contas em
+  aberto, atrasadas, pagas e canceladas, e permite dar baixa com forma de pagamento;
+  recebimentos em dinheiro entram no caixa, os demais ficam registrados no histórico da
+  sessão.
+- Status do fiado: `PENDENTE`, `PAGO`, `ATRASADA` e `CANCELADA`. O fiado cancelado por
+  estorno de venda **continua no banco** (nunca é apagado) e some apenas das listas de
+  contas em aberto.
 
 ### Calculadora de caixa
 - Abertura, fechamento, sangria e reforço usam o mesmo componente:
@@ -331,7 +339,7 @@ npm test
 
 Os testes sobem um PostgreSQL embutido separado (porta 55432), aplicam todas as
 migrations em um banco novo, criam duas empresas e exercitam via HTTP. Atualmente são
-**42 testes** (31 de integração + 11 unitários).
+**43 testes** (32 de integração + 11 unitários).
 
 - login, refresh token e isolamento entre empresas;
 - bloqueio de venda sem caixa;

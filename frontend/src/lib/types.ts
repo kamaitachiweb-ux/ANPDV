@@ -244,6 +244,7 @@ export interface CustomerReceivableSummary {
   dueDate: string;
   status: ReceivableStatus;
   paidAt: string | null;
+  canceledAt?: string | null;
   paymentMethod: PaymentMethod | null;
   installments: number;
 }
@@ -269,7 +270,7 @@ export interface CustomerStats {
   overdueCount: number;
 }
 
-export type ReceivableStatus = "PENDENTE" | "PAGO" | "ATRASADO";
+export type ReceivableStatus = "PENDENTE" | "PAGO" | "ATRASADA" | "CANCELADA";
 
 export interface AccountReceivable {
   id: string;
@@ -281,6 +282,7 @@ export interface AccountReceivable {
   status: ReceivableStatus;
   installments: number;
   paidAt: string | null;
+  canceledAt?: string | null;
   paidByUserId: string | null;
   paymentMethod: PaymentMethod | null;
   createdAt: string;

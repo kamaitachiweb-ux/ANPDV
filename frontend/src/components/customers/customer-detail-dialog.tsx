@@ -60,9 +60,9 @@ export function CustomerDetailDialog({
       <DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto p-0">
         <div className="border-b border-border bg-muted/30 px-6 pb-5 pt-6">
           <DialogHeader>
-            <DialogTitle className="text-xl">Histórico do cliente</DialogTitle>
+            <DialogTitle className="text-xl">HistÃ³rico do cliente</DialogTitle>
             <DialogDescription>
-              Cadastro, crédito, compras recentes e fiados em um só lugar.
+              Cadastro, crÃ©dito, compras recentes e fiados em um sÃ³ lugar.
             </DialogDescription>
           </DialogHeader>
 
@@ -72,7 +72,7 @@ export function CustomerDetailDialog({
             </div>
           ) : error ? (
             <p className="mt-5 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-              Não foi possível carregar o cliente.
+              NÃ£o foi possÃ­vel carregar o cliente.
             </p>
           ) : data ? (
             <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center">
@@ -142,7 +142,7 @@ export function CustomerDetailDialog({
               </div>
               <div className="rounded-xl border border-border bg-card p-3">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Limite de crédito
+                  Limite de crÃ©dito
                 </p>
                 <p className="mt-1 text-xl font-bold tabular-nums">
                   {data.creditLimitCents === null ? "Sem limite" : formatBRL(data.creditLimitCents)}
@@ -151,16 +151,16 @@ export function CustomerDetailDialog({
               </div>
               <div className="rounded-xl border border-border bg-card p-3">
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Crédito disponível
+                  CrÃ©dito disponÃ­vel
                 </p>
                 <p className="mt-1 text-xl font-bold tabular-nums text-emerald-700">
                   {data.availableCreditCents === null
-                    ? "—"
+                    ? "â€”"
                     : formatBRL(data.availableCreditCents)}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  Última compra:{" "}
-                  {data.stats.lastPurchaseAt ? formatDate(data.stats.lastPurchaseAt) : "—"}
+                  Ãšltima compra:{" "}
+                  {data.stats.lastPurchaseAt ? formatDate(data.stats.lastPurchaseAt) : "â€”"}
                 </p>
               </div>
             </div>
@@ -189,7 +189,7 @@ export function CustomerDetailDialog({
                           Venda #{String(sale.number).padStart(6, "0")}
                         </p>
                         <p className="text-[11px] text-muted-foreground">
-                          {formatDateTime(sale.createdAt)} ·{" "}
+                          {formatDateTime(sale.createdAt)} Â·{" "}
                           {sale.payments.map((payment) => paymentLabel(payment.method)).join(" + ")}
                         </p>
                       </div>
@@ -229,7 +229,7 @@ export function CustomerDetailDialog({
                           Vencimento {formatDate(receivable.dueDate)}
                         </p>
                         <p className="text-[11px] text-muted-foreground">
-                          {receivable.installments}x ·{" "}
+                          {receivable.installments}x Â·{" "}
                           {receivable.paidAt
                             ? `Recebido em ${formatDate(receivable.paidAt)}${
                                 receivable.paymentMethod
@@ -243,7 +243,7 @@ export function CustomerDetailDialog({
                         variant={
                           receivable.status === "PAGO"
                             ? "success"
-                            : receivable.status === "ATRASADO"
+                            : receivable.status === "ATRASADA"
                               ? "danger"
                               : "warning"
                         }
@@ -261,7 +261,7 @@ export function CustomerDetailDialog({
 
             <div className="flex items-start gap-2 rounded-xl bg-emerald-50/60 px-3 py-2.5 text-[11px] text-emerald-800">
               <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
-              O limite de crédito é validado no servidor no momento de cada venda a prazo.
+              O limite de crÃ©dito Ã© validado no servidor no momento de cada venda a prazo.
             </div>
           </div>
         ) : null}

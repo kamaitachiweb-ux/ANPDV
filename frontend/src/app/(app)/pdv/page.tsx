@@ -13,6 +13,7 @@ import {
   Clock,
   CreditCard,
   Loader2,
+  LogOut,
   Minus,
   Package,
   Plus,
@@ -108,7 +109,7 @@ function playBeep(enabled: boolean) {
 }
 
 export default function PdvPage() {
-  const { user, company } = useAuth();
+  const { user, company, logout } = useAuth();
   const quickRef = useRef<HTMLInputElement>(null);
   const focusQuick = useCallback(() => {
     requestAnimationFrame(() => quickRef.current?.focus());
@@ -714,6 +715,15 @@ export default function PdvPage() {
               <Wallet className="size-4" /> Caixa
             </Link>
           </Button>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="rounded-xl border border-border bg-muted/40 p-2 text-muted-foreground transition hover:bg-red-50 hover:text-red-600"
+            title="Sair"
+            aria-label="Sair"
+          >
+            <LogOut className="size-4" />
+          </button>
         </div>
       </header>
 

@@ -18,7 +18,7 @@ export function formatQuantity(value: number): string {
 }
 
 export function formatDateTime(value: string | Date | null | undefined): string {
-  if (!value) return "—";
+  if (!value) return "â€”";
   return new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
     timeStyle: "short",
@@ -26,12 +26,12 @@ export function formatDateTime(value: string | Date | null | undefined): string 
 }
 
 export function formatDate(value: string | Date | null | undefined): string {
-  if (!value) return "—";
+  if (!value) return "â€”";
   return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" }).format(new Date(value));
 }
 
 export function formatTime(value: string | Date | null | undefined): string {
-  if (!value) return "—";
+  if (!value) return "â€”";
   return new Intl.DateTimeFormat("pt-BR", {
     hour: "2-digit",
     minute: "2-digit",
@@ -107,9 +107,9 @@ export function stockMovementLabel(type: string): string {
   const labels: Record<string, string> = {
     ENTRADA: "Entrada por compra",
     ENTRADA_AVULSA: "Entrada avulsa",
-    SAIDA: "Saída",
+    SAIDA: "SaÃ­da",
     BAIXA: "Baixa manual",
-    AJUSTE: "Ajuste de inventário",
+    AJUSTE: "Ajuste de inventÃ¡rio",
     VENDA: "Venda",
     ESTORNO_VENDA: "Estorno de venda",
     ESTORNO_COMPRA: "Estorno de compra",
@@ -129,7 +129,7 @@ export function movementDirection(
 }
 
 export function formatDocument(document: string | null | undefined): string {
-  if (!document) return "—";
+  if (!document) return "â€”";
   const digits = document.replace(/\D/g, "");
   if (digits.length === 11) {
     return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
@@ -159,8 +159,8 @@ export function paymentLabel(method: string): string {
   const labels: Record<string, string> = {
     DINHEIRO: "Dinheiro",
     PIX: "PIX",
-    DEBITO: "Débito",
-    CREDITO: "Crédito",
+    DEBITO: "DÃ©bito",
+    CREDITO: "CrÃ©dito",
     OUTRO: "Outro",
     VENDA_A_PRAZO: "Venda a prazo",
   };
@@ -168,13 +168,14 @@ export function paymentLabel(method: string): string {
 }
 
 export function receivableStatusLabel(status: string): string {
-  if (status === "PAGO") return "Pago";
-  if (status === "ATRASADO") return "Atrasado";
-  return "Pendente";
+  if (status === "PAGO") return "Paga";
+  if (status === "ATRASADA") return "Atrasada";
+  if (status === "CANCELADA") return "Cancelada";
+  return "Em aberto";
 }
 
 export function saleStatusLabel(status: string): string {
-  return status === "CANCELADA" ? "Cancelada" : "Concluída";
+  return status === "CANCELADA" ? "Cancelada" : "ConcluÃ­da";
 }
 
 export function cashStatusLabel(status: string): string {

@@ -14,7 +14,7 @@ export async function refreshOverdueReceivables(
       status: "PENDENTE",
       dueDate: { lt: startOfTodaySaoPaulo() },
     },
-    data: { status: "ATRASADO" },
+    data: { status: "ATRASADA" },
   });
 }
 
@@ -23,7 +23,7 @@ export async function listReceivables(
   input: {
     companyId: string;
     filters: {
-      status: "open" | "all" | "PENDENTE" | "PAGO" | "ATRASADO";
+      status: "open" | "all" | "PENDENTE" | "PAGO" | "ATRASADA" | "CANCELADA";
       q?: string;
       customerId?: string;
       from?: string;
@@ -37,7 +37,7 @@ export async function listReceivables(
 
   const statusFilter =
     input.filters.status === "open"
-      ? { in: ["PENDENTE", "ATRASADO"] as Array<"PENDENTE" | "ATRASADO"> }
+      ? { in: ["PENDENTE", "ATRASADA"] as Array<"PENDENTE" | "ATRASADA"> }
       : input.filters.status === "all"
         ? undefined
         : input.filters.status;
@@ -101,9 +101,9 @@ export async function receiveReceivable(
     where: { id: input.receivableId, companyId: input.companyId },
     include: { customer: true, sale: { select: { number: true } } },
   });
-  if (!receivable) throw notFound("Fiado não encontrado.");
+  if (!receivable) throw notFound("Fiado nÃ£o encontrado.");
   if (receivable.status === "PAGO") {
-    throw conflict("Este fiado já foi recebido.", "FIADO_JA_PAGO");
+    throw conflict("Este fiado jÃ¡ foi recebido.", "FIADO_JA_PAGO");
   }
 
   const cashSession = await tx.cashSession.findFirst({

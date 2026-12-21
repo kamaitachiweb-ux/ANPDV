@@ -194,6 +194,14 @@ export function PaymentDialog({
 
   function chooseMethod(method: PayMethod) {
     setActiveMethod(method);
+    // Se a forma escolhida ainda não tem valor e o total já está coberto por
+    // outra forma, o valor migra para ela ("paguei tudo no PIX/a prazo").
+    // Com restante > 0 o operador está dividindo: o valor é digitado no passo 2.
+    if (amounts[method] === 0 && remainingCents === 0 && totalCents > 0) {
+      const next = zeroAmounts();
+      next[method] = totalCents;
+      setAmounts(next);
+    }
     setStep("amount");
   }
 
@@ -684,11 +692,19 @@ export function PaymentDialog({
                             <UserPlus className="size-3.5" /> Novo cliente
                           </Button>
                         </div>
-                        <Select value={customerId || undefined} onValueChange={setCustomerId}>
+                        <Select
+                          value={customerId || "none"}
+                          onValueChange={(value) =>
+                            setCustomerId(value === "none" ? "" : value)
+                          }
+                        >
                           <SelectTrigger className="h-12">
                             <SelectValue placeholder="Selecione o cliente" />
                           </SelectTrigger>
                           <SelectContent>
+                            <SelectItem value="none" disabled>
+                              Selecione o cliente
+                            </SelectItem>
                             {(customers ?? []).map((customer) => (
                               <SelectItem key={customer.id} value={customer.id}>
                                 {customer.name}

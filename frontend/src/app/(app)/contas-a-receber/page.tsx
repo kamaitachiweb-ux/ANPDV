@@ -54,8 +54,8 @@ import { cn } from "@/lib/utils";
 const receiveMethods: Array<{ value: PaymentMethod; label: string }> = [
   { value: "DINHEIRO", label: "Dinheiro" },
   { value: "PIX", label: "PIX" },
-  { value: "DEBITO", label: "Débito" },
-  { value: "CREDITO", label: "Crédito" },
+  { value: "DEBITO", label: "DÃ©bito" },
+  { value: "CREDITO", label: "CrÃ©dito" },
   { value: "OUTRO", label: "Outro" },
 ];
 
@@ -96,7 +96,7 @@ export default function ReceivablesPage() {
         <HandCoins className="mx-auto size-10 text-muted-foreground/50" />
         <h1 className="mt-3 text-lg font-bold">Acesso restrito</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          O estoquista não opera contas a receber.
+          O estoquista nÃ£o opera contas a receber.
         </p>
       </Card>
     );
@@ -117,13 +117,13 @@ export default function ReceivablesPage() {
       });
       toast.success(
         method === "DINHEIRO"
-          ? "Fiado recebido em dinheiro e lançado no caixa."
+          ? "Fiado recebido em dinheiro e lanÃ§ado no caixa."
           : `Fiado recebido via ${paymentLabel(method)}.`,
       );
       setReceiveTarget(null);
       await Promise.all([mutate(), refreshReceivables(), refreshCash(), refreshDashboard()]);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Não foi possível receber o fiado.");
+      toast.error(err instanceof ApiError ? err.message : "NÃ£o foi possÃ­vel receber o fiado.");
     } finally {
       setSubmitting(false);
     }
@@ -154,7 +154,7 @@ export default function ReceivablesPage() {
       <div className="grid gap-3 sm:grid-cols-3">
         <Card className="p-4">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Em aberto nesta visão
+            Em aberto nesta visÃ£o
           </p>
           <p className="mt-1 text-2xl font-bold tabular-nums">{formatBRL(openAmount)}</p>
           <p className="text-xs text-muted-foreground">{receivables.length} registro(s)</p>
@@ -166,16 +166,16 @@ export default function ReceivablesPage() {
           <p className="mt-1 text-2xl font-bold text-emerald-700">
             {receivables.filter((row) => row.status === "PAGO").length}
           </p>
-          <p className="text-xs text-muted-foreground">Baixas nesta página</p>
+          <p className="text-xs text-muted-foreground">Baixas nesta pÃ¡gina</p>
         </Card>
         <Card className="p-4">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Atrasados
+            Atrasadas
           </p>
           <p className="mt-1 text-2xl font-bold text-red-600">
-            {receivables.filter((row) => row.status === "ATRASADO").length}
+            {receivables.filter((row) => row.status === "ATRASADA").length}
           </p>
-          <p className="text-xs text-muted-foreground">Cobrança prioritária</p>
+          <p className="text-xs text-muted-foreground">CobranÃ§a prioritÃ¡ria</p>
         </Card>
       </div>
 
@@ -198,7 +198,7 @@ export default function ReceivablesPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-[11px] text-muted-foreground">Até</Label>
+              <Label className="text-[11px] text-muted-foreground">AtÃ©</Label>
               <Input
                 type="date"
                 value={to}
@@ -224,8 +224,9 @@ export default function ReceivablesPage() {
                   <SelectItem value="open">Em aberto</SelectItem>
                   <SelectItem value="all">Todos</SelectItem>
                   <SelectItem value="PENDENTE">Pendente</SelectItem>
-                  <SelectItem value="ATRASADO">Atrasado</SelectItem>
-                  <SelectItem value="PAGO">Pago</SelectItem>
+                  <SelectItem value="ATRASADA">Atrasada</SelectItem>
+                  <SelectItem value="PAGO">Paga</SelectItem>
+                  <SelectItem value="CANCELADA">Cancelada</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -278,7 +279,7 @@ export default function ReceivablesPage() {
                   <TableHead className="text-right">Valor</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Recebimento</TableHead>
-                  <TableHead className="pr-5 text-right">Ações</TableHead>
+                  <TableHead className="pr-5 text-right">AÃ§Ãµes</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -288,14 +289,14 @@ export default function ReceivablesPage() {
                       <p className="font-semibold">{row.customer.name}</p>
                       <p className="text-[11px] text-muted-foreground">
                         {formatDocument(row.customer.document)}
-                        {row.customer.phone ? ` · ${row.customer.phone}` : ""}
+                        {row.customer.phone ? ` Â· ${row.customer.phone}` : ""}
                       </p>
                     </TableCell>
                     <TableCell className="font-medium">
                       #{String(row.sale.number).padStart(6, "0")}
                     </TableCell>
                     <TableCell>
-                      <p className={row.status === "ATRASADO" ? "font-semibold text-red-600" : ""}>
+                      <p className={row.status === "ATRASADA" ? "font-semibold text-red-600" : ""}>
                         {formatDate(row.dueDate)}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
@@ -310,7 +311,7 @@ export default function ReceivablesPage() {
                         variant={
                           row.status === "PAGO"
                             ? "success"
-                            : row.status === "ATRASADO"
+                            : row.status === "ATRASADA"
                               ? "danger"
                               : "warning"
                         }
@@ -320,8 +321,8 @@ export default function ReceivablesPage() {
                     </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {row.status === "PAGO"
-                        ? `${paymentLabel(row.paymentMethod ?? "")} · ${formatDate(row.paidAt)}`
-                        : "—"}
+                        ? `${paymentLabel(row.paymentMethod ?? "")} Â· ${formatDate(row.paidAt)}`
+                        : "â€”"}
                     </TableCell>
                     <TableCell className="pr-5 text-right">
                       {row.status !== "PAGO" ? (
@@ -344,7 +345,7 @@ export default function ReceivablesPage() {
 
           <div className="flex items-center justify-between border-t border-border px-5 py-3">
             <p className="text-xs text-muted-foreground">
-              Página {page} de {totalPages} · {data?.meta?.total ?? 0} fiado(s)
+              PÃ¡gina {page} de {totalPages} Â· {data?.meta?.total ?? 0} fiado(s)
             </p>
             <div className="flex gap-2">
               <Button
@@ -361,7 +362,7 @@ export default function ReceivablesPage() {
                 disabled={page >= totalPages}
                 onClick={() => setPage((value) => value + 1)}
               >
-                Próxima
+                PrÃ³xima
               </Button>
             </div>
           </div>
@@ -379,8 +380,8 @@ export default function ReceivablesPage() {
             </div>
             <DialogTitle>Receber fiado</DialogTitle>
             <DialogDescription>
-              {receiveTarget?.customer.name} · venda #
-              {receiveTarget ? String(receiveTarget.sale.number).padStart(6, "0") : ""} ·
+              {receiveTarget?.customer.name} Â· venda #
+              {receiveTarget ? String(receiveTarget.sale.number).padStart(6, "0") : ""} Â·
               vencimento {receiveTarget ? formatDate(receiveTarget.dueDate) : ""}
             </DialogDescription>
           </DialogHeader>
@@ -410,7 +411,7 @@ export default function ReceivablesPage() {
             </Select>
             <p className="text-[11px] text-muted-foreground">
               O recebimento exige um caixa aberto do operador. Em dinheiro, o valor entra no
-              caixa; nas demais formas, fica registrado no histórico.
+              caixa; nas demais formas, fica registrado no histÃ³rico.
             </p>
           </div>
 
