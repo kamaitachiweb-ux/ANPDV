@@ -168,7 +168,8 @@ export function paymentLabel(method: string): string {
 }
 
 export function receivableStatusLabel(status: string): string {
-  if (status === "PAGO") return "Paga";
+  if (status === "PAGA") return "Paga";
+  if (status === "PARCIAL") return "Parcial";
   if (status === "ATRASADA") return "Atrasada";
   if (status === "CANCELADA") return "Cancelada";
   return "Em aberto";

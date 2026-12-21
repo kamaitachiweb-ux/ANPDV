@@ -241,7 +241,7 @@ export function CustomerDetailDialog({
                       </div>
                       <Badge
                         variant={
-                          receivable.status === "PAGO"
+                          receivable.status === "PAGA"
                             ? "success"
                             : receivable.status === "ATRASADA"
                               ? "danger"

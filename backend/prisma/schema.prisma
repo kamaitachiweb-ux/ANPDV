@@ -33,6 +33,9 @@ model Company {
   /// Sequencial de vendas por empresa.
   saleSequence Int @default(0)
 
+  /// Sequencial de recibos de recebimento de fiado.
+  receivableSequence Int @default(0)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -47,6 +50,7 @@ model Company {
   purchases      Purchase[]
   customers      Customer[]
   receivables    AccountReceivable[]
+  receivablePayments ReceivablePayment[]
   auditLogs      AuditLog[]
 
   @@map("Company")
@@ -87,6 +91,7 @@ model User {
   purchases      Purchase[]      @relation("PurchaseUser")
   canceledPurchases Purchase[]   @relation("PurchaseCanceledBy")
   receivablesPaid AccountReceivable[] @relation("ReceivablePaidBy")
+  receivablePayments ReceivablePayment[]
   auditLogs      AuditLog[]
 
   @@unique([companyId, email])
@@ -209,6 +214,7 @@ model CashSession {
   user      User           @relation(fields: [userId], references: [id], onDelete: Restrict)
   movements CashMovement[]
   sales     Sale[]
+  receivablePayments ReceivablePayment[]
 
   @@index([companyId, openedAt])
   @@index([companyId, userId, status])
@@ -468,8 +474,9 @@ model Customer {
 }
 
 enum ReceivableStatus {
-  PENDENTE
-  PAGO
+  EM_ABERTO
+  PARCIAL
+  PAGA
   ATRASADA
   CANCELADA
 }
@@ -480,8 +487,10 @@ model AccountReceivable {
   customerId     String
   saleId         String           @unique
   amountCents    Int
+  /// Valor já recebido do cliente (baixas parciais somam aqui).
+  paidCents      Int              @default(0)
   dueDate        DateTime
-  status         ReceivableStatus @default(PENDENTE)
+  status         ReceivableStatus @default(EM_ABERTO)
   installments   Int              @default(1)
   paidAt         DateTime?
   /// Data do cancelamento por estorno da venda (o registro é preservado).
@@ -491,16 +500,42 @@ model AccountReceivable {
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 
-  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  sale         Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
-  paidBy       User?         @relation("ReceivablePaidBy", fields: [paidByUserId], references: [id], onDelete: SetNull)
+  company      Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer     Customer          @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  sale         Sale              @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  paidBy       User?             @relation("ReceivablePaidBy", fields: [paidByUserId], references: [id], onDelete: SetNull)
   cashMovements CashMovement[]
+  payments     ReceivablePayment[]
 
   @@index([companyId, status, dueDate])
   @@index([customerId, status])
   @@index([companyId, customerId, status])
   @@map("accounts_receivable")
+}
+
+/// Baixa (total ou parcial) de uma conta a receber, com recibo numerado.
+model ReceivablePayment {
+  id            String        @id @default(cuid())
+  companyId     String
+  receivableId  String
+  cashSessionId String?
+  userId        String
+  /// Número do recibo por empresa.
+  receiptNumber Int
+  amountCents   Int
+  method        PaymentMethod
+  note          String?
+  createdAt     DateTime      @default(now())
+
+  company     Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  receivable  AccountReceivable @relation(fields: [receivableId], references: [id], onDelete: Cascade)
+  cashSession CashSession?     @relation(fields: [cashSessionId], references: [id], onDelete: SetNull)
+  user        User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([companyId, createdAt])
+  @@index([receivableId, createdAt])
+  @@unique([companyId, receiptNumber])
+  @@map("receivable_payments")
 }
 
 model AuditLog {

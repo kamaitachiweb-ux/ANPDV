@@ -65,13 +65,16 @@ customersRouter.get(
             where: {
               companyId: auth.companyId,
               customerId: { in: customers.map((customer) => customer.id) },
-              status: { in: ["PENDENTE", "ATRASADA"] },
+              status: { in: ["EM_ABERTO", "PARCIAL", "ATRASADA"] },
             },
-            _sum: { amountCents: true },
+            _sum: { amountCents: true, paidCents: true },
           })
         : [];
     const balanceMap = new Map(
-      balances.map((row) => [row.customerId, row._sum.amountCents ?? 0]),
+      balances.map((row) => [
+        row.customerId,
+        Math.max(0, (row._sum.amountCents ?? 0) - (row._sum.paidCents ?? 0)),
+      ]),
     );
 
     res.json({
@@ -144,9 +147,9 @@ customersRouter.get(
       prisma.accountReceivable.aggregate({
         where: {
           companyId: auth.companyId,
-          status: { in: ["PENDENTE", "ATRASADA"] },
+          status: { in: ["EM_ABERTO", "PARCIAL", "ATRASADA"] },
         },
-        _sum: { amountCents: true },
+        _sum: { amountCents: true, paidCents: true },
       }),
       prisma.accountReceivable.count({
         where: { companyId: auth.companyId, status: "ATRASADA" },
@@ -157,7 +160,10 @@ customersRouter.get(
       data: {
         totalActive,
         withCreditLimit,
-        openBalanceCents: openAggregate._sum.amountCents ?? 0,
+        openBalanceCents: Math.max(
+          0,
+          (openAggregate._sum.amountCents ?? 0) - (openAggregate._sum.paidCents ?? 0),
+        ),
         overdueCount,
       },
     });
@@ -191,11 +197,28 @@ customersRouter.get(
           select: {
             id: true,
             amountCents: true,
+            paidCents: true,
             dueDate: true,
             status: true,
             paidAt: true,
+            canceledAt: true,
             paymentMethod: true,
             installments: true,
+            sale: {
+              select: { id: true, number: true, totalCents: true, createdAt: true },
+            },
+            payments: {
+              orderBy: { createdAt: "asc" },
+              select: {
+                id: true,
+                receiptNumber: true,
+                amountCents: true,
+                method: true,
+                note: true,
+                createdAt: true,
+                user: { select: { id: true, name: true } },
+              },
+            },
           },
         },
       },
@@ -217,13 +240,16 @@ customersRouter.get(
         where: {
           companyId: auth.companyId,
           customerId: customer.id,
-          status: { in: ["PENDENTE", "ATRASADA"] },
+          status: { in: ["EM_ABERTO", "PARCIAL", "ATRASADA"] },
         },
-        _sum: { amountCents: true },
+        _sum: { amountCents: true, paidCents: true },
       }),
     ]);
 
-    const openBalanceCents = openAggregate._sum.amountCents ?? 0;
+    const openBalanceCents = Math.max(
+      0,
+      (openAggregate._sum.amountCents ?? 0) - (openAggregate._sum.paidCents ?? 0),
+    );
     res.json({
       data: {
         ...customer,

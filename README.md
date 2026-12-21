@@ -54,7 +54,8 @@ frontend/
   src/app/(app)/vendas        # histórico, detalhe, cancelamento e cupom
   src/app/(app)/clientes      # cadastro, limite, histórico e fiados do cliente
   src/app/(app)/estoque       # visão de estoque, reposição e valor da mercadoria
-  src/app/(app)/contas-a-receber # contas a receber (fiado) com baixa no caixa
+  src/app/(app)/contas-a-prazo  # contas a prazo: clientes com saldo, extrato e recibos
+  src/app/(app)/contas-a-receber # rota antiga (redireciona para /contas-a-prazo)
   src/app/(app)/contas-a-pagar  # contas a pagar (Etapa 2)
   src/app/(app)/notas-fiscais   # emissão fiscal (Etapa 4)
   src/app/(app)/relatorios      # relatórios e gráficos (Etapa 3)
@@ -68,6 +69,7 @@ frontend/
   src/app/(app)/configuracoes # estoque negativo e limites de desconto
   src/app/(app)/sobre         # página institucional do ANPDV e da ANovaStudio
   src/app/cupom/[id]          # comprovante não fiscal para impressão
+  src/app/cupom/fiado/[receiptNumber] # recibo de recebimento de fiado (80mm)
   src/components/brand        # marca, símbolo e assinatura ANPDV
 ```
 
@@ -201,13 +203,20 @@ agrupados por seção:
   `PaymentGateway`. Hoje a implementação é `manualGateway` (registro pelo operador, **sem
   chamada externa**); para integrar um adquirente real basta criar outra implementação e
   trocá-la em `setPaymentGateway`.
-- Fiado **não entra no caixa** até ser recebido. A tela **Contas a Receber** lista contas em
-  aberto, atrasadas, pagas e canceladas, e permite dar baixa com forma de pagamento;
-  recebimentos em dinheiro entram no caixa, os demais ficam registrados no histórico da
-  sessão.
-- Status do fiado: `PENDENTE`, `PAGO`, `ATRASADA` e `CANCELADA`. O fiado cancelado por
-  estorno de venda **continua no banco** (nunca é apagado) e some apenas das listas de
-  contas em aberto.
+- Fiado **não entra no caixa** até ser recebido. A tela **Contas a Prazo** lista clientes
+  com saldo devedor e todas as contas, com filtros por status, período, vencimento e
+  cliente.
+- **Status do fiado:** `EM_ABERTO`, `PARCIAL`, `PAGA`, `ATRASADA` e `CANCELADA`. O fiado
+  cancelado por estorno de venda **continua no banco** (nunca é apagado) e some apenas das
+  listas de contas em aberto.
+- **Recebimento parcial ou total**: cada baixa vira um registro em `receivable_payments`
+  com valor, forma de pagamento, usuário, caixa e **recibo numerado por empresa**. O
+  dinheiro entra no caixa aberto; as demais formas ficam no histórico.
+- **Extrato por cliente**: todas as compras a prazo, valores, vencimentos, pagamentos
+  feitos e saldo restante.
+- **Limite de crédito** validado no servidor a cada venda a prazo: o bloqueio considera
+  apenas o **saldo devedor** em aberto (valor total menos o que já foi recebido).
+- Recibo imprimível em `/cupom/fiado/[recibo]` (80 mm).
 
 ### Calculadora de caixa
 - Abertura, fechamento, sangria e reforço usam o mesmo componente:
@@ -310,15 +319,18 @@ JSON é adequado ao ambiente local e a volumes pequenos.
 3. No PDV, digite `2*7891000100010` e Enter; ou `F10` e busque “Arroz”. O último item
    fica destacado e o carrinho pode ser alterado com `+ / −` e `F8`.
 4. Teste quantidade decimal: `1,5*BAN001` (use uma venda separada) e confira o subtotal.
-5. Pressione **F4** ou **F6**. Faça pagamento misto: parte em dinheiro, parte PIX e parte
+5. Pressione **F5**. Faça pagamento misto: parte em dinheiro, parte PIX e parte
    crédito em 3x. Informe um valor recebido maior que a parte em dinheiro e confira o troco.
 6. Finalize e imprima o comprovante; confira parcelas/identificação e o troco no cupom.
 7. No PDV, aplique um desconto de **10%** na venda: o sistema bloqueia (limite do
    vendedor = 5%). Com 5% a venda é aceita.
-8. Venda a prazo: adicione um produto, abra o pagamento, escolha **Venda a prazo**,
-   cadastre/selecione um cliente, informe vencimento e finalize. Confira em **Fiados**.
-9. Receba o fiado em dinheiro e veja o valor entrar no caixa. Formas não-dinheiro ficam
-   registradas no histórico, mas não aumentam o dinheiro esperado.
+8. Venda a prazo: adicione um produto, abra o pagamento, escolha **A Prazo**,
+   cadastre/selecione um cliente, informe vencimento e finalize.
+9. Vá em **Contas a Prazo**: veja o cliente com saldo devedor, abra o **extrato** e
+   registre um **recebimento parcial** (menor que o saldo). O status vira `PARCIAL` e
+   aparece o **recibo** gerado; use o link de impressão.
+10. Receba o resto (ou em dinheiro) e veja o valor entrar no caixa. Formas não-dinheiro
+    ficam registradas no histórico, mas não aumentam o dinheiro esperado.
 10. Vá em **Caixa**: registre um reforço e uma sangria com motivo usando a calculadora.
 11. Feche o caixa contando as cédulas/moedas ou digitando o valor; confira o resumo por
     forma de pagamento, recebimentos de fiado e a diferença. Depois fica somente leitura.
@@ -339,7 +351,7 @@ npm test
 
 Os testes sobem um PostgreSQL embutido separado (porta 55432), aplicam todas as
 migrations em um banco novo, criam duas empresas e exercitam via HTTP. Atualmente são
-**43 testes** (32 de integração + 11 unitários).
+**44 testes** (33 de integração + 11 unitários).
 
 - login, refresh token e isolamento entre empresas;
 - bloqueio de venda sem caixa;
@@ -362,6 +374,8 @@ migrations em um banco novo, criam duas empresas e exercitam via HTTP. Atualment
 - histórico do cliente com estatísticas, compras, fiados e isolamento por empresa;
 - conversão de quantidades `Decimal` do Prisma para `number` na API;
 - venda a prazo, criação de conta a receber, limite de crédito e recebimento no caixa;
+- recebimento parcial com recibo numerado, status `PARCIAL`, extrato por cliente e
+  isolamento do recibo entre empresas;
 - fechamento somando cada forma de pagamento e o dinheiro líquido.
 
 Também há testes unitários de descontos, totais, arredondamento, custo médio ponderado

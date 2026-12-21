@@ -77,8 +77,8 @@ const navGroups = [
         visible: canManageFinance,
       },
       {
-        href: "/contas-a-receber",
-        label: "Contas a Receber",
+        href: "/contas-a-prazo",
+        label: "Contas a Prazo",
         icon: HandCoins,
         visible: isSalesRole,
       },

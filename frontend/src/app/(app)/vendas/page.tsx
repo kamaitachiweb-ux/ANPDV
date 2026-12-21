@@ -426,7 +426,7 @@ function SaleDetailDialog({ id, onClose }: { id: string | null; onClose: () => v
                   variant={
                     data.receivable.status === "CANCELADA"
                       ? "danger"
-                      : data.receivable.status === "PAGO"
+                      : data.receivable.status === "PAGA"
                         ? "success"
                         : "warning"
                   }

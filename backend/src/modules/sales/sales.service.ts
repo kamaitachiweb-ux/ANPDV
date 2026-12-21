@@ -310,11 +310,14 @@ export async function createSale(
         where: {
           companyId,
           customerId: customer.id,
-          status: { in: ["PENDENTE", "ATRASADA"] },
+          status: { in: ["EM_ABERTO", "PARCIAL", "ATRASADA"] },
         },
-        _sum: { amountCents: true },
+        _sum: { amountCents: true, paidCents: true },
       });
-      const usedCents = open._sum.amountCents ?? 0;
+      const usedCents = Math.max(
+        0,
+        (open._sum.amountCents ?? 0) - (open._sum.paidCents ?? 0),
+      );
       const available = customer.creditLimitCents - usedCents;
       if (prazoEntry.amountCents > available) {
         throw new ApiError(
@@ -395,7 +398,7 @@ export async function createSale(
         amountCents: prazoEntry.amountCents,
         dueDate: payload.receivableDueDate,
         installments: prazoEntry.installments ?? 1,
-        status: "PENDENTE",
+        status: "EM_ABERTO",
       },
     });
   }
@@ -533,7 +536,7 @@ export async function cancelSale(
   }
 
   if (sale.receivable) {
-    if (sale.receivable.status === "PAGO") {
+    if (sale.receivable.status === "PAGA") {
       throw conflict(
         "O fiado desta venda jÃ¡ foi recebido. NÃ£o Ã© possÃ­vel cancelar sem estornar o recebimento.",
         "FIADO_JA_RECEBIDO",

@@ -1181,7 +1181,7 @@ describe("PDV: troco, pagamento dividido, fiado e fechamento", () => {
     fiadoSaleId = sale.body.data.id;
     fiadoReceivableId = sale.body.data.receivable.id;
     expect(sale.body.data.receivable.amountCents).toBe(2_400);
-    expect(sale.body.data.receivable.status).toBe("PENDENTE");
+    expect(sale.body.data.receivable.status).toBe("EM_ABERTO");
     expect(sale.body.data.receivable.installments).toBe(2);
 
     const current = await request(app)
@@ -1294,9 +1294,12 @@ describe("PDV: troco, pagamento dividido, fiado e fechamento", () => {
     const received = await request(app)
       .post(`/api/receivables/${fiadoReceivableId}/receive`)
       .set(bearer(sellerToken))
-      .send({ paymentMethod: "DINHEIRO" });
+      .send({ amountCents: 2_400, paymentMethod: "DINHEIRO" });
     expect(received.status, JSON.stringify(received.body)).toBe(200);
     expect(received.body.data.paymentMethod).toBe("DINHEIRO");
+    expect(received.body.data.remainingCents).toBe(0);
+    expect(received.body.data.status).toBe("PAGA");
+    expect(received.body.data.receiptNumber).toBeGreaterThan(0);
 
     const current = await request(app)
       .get("/api/cash-sessions/current")
@@ -1311,7 +1314,8 @@ describe("PDV: troco, pagamento dividido, fiado e fechamento", () => {
     const paid = await prisma.accountReceivable.findUniqueOrThrow({
       where: { id: fiadoReceivableId },
     });
-    expect(paid.status).toBe("PAGO");
+    expect(paid.status).toBe("PAGA");
+    expect(paid.paidCents).toBe(2_400);
 
     const cancelPaid = await request(app)
       .post(`/api/sales/${fiadoSaleId}/cancel`)
@@ -1334,6 +1338,91 @@ describe("PDV: troco, pagamento dividido, fiado e fechamento", () => {
     expect(closed.body.data.payments.PIX).toBe(600);
     expect(closed.body.data.payments.CREDITO).toBe(700);
     expect(closed.body.data.payments.VENDA_A_PRAZO).toBe(2_400);
+  });
+
+  it("aceita recebimento parcial, gera recibo e soma o saldo do cliente", async () => {
+    // Novo caixa para o recebimento (o anterior foi fechado no teste anterior).
+    const opened = await request(app)
+      .post("/api/cash-sessions/open")
+      .set(bearer(sellerToken))
+      .send({ openingAmountCents: 0 });
+    expect(opened.status, JSON.stringify(opened.body)).toBe(201);
+
+    const sale = await request(app)
+      .post("/api/sales")
+      .set(bearer(sellerToken))
+      .send({
+        items: [{ productId: posProductId, quantity: 2 }],
+        customerId: financeCustomerId,
+        receivableDueDate: "2026-12-30T12:00:00.000Z",
+        payments: [{ method: "VENDA_A_PRAZO", amountCents: 2_400 }],
+      });
+    expect(sale.status, JSON.stringify(sale.body)).toBe(201);
+    const receivableId = sale.body.data.receivable.id;
+
+    const overpay = await request(app)
+      .post(`/api/receivables/${receivableId}/receive`)
+      .set(bearer(sellerToken))
+      .send({ amountCents: 2_500, paymentMethod: "DINHEIRO" });
+    expect(overpay.status).toBe(400);
+    expect(overpay.body.error.code).toBe("VALOR_ACIMA_DO_SALDO");
+
+    const partial = await request(app)
+      .post(`/api/receivables/${receivableId}/receive`)
+      .set(bearer(sellerToken))
+      .send({ amountCents: 1_000, paymentMethod: "PIX", note: "Primeira parcela" });
+    expect(partial.status, JSON.stringify(partial.body)).toBe(200);
+    expect(partial.body.data.status).toBe("PARCIAL");
+    expect(partial.body.data.remainingCents).toBe(1_400);
+    const receiptNumber = partial.body.data.receiptNumber;
+
+    const afterPartial = await prisma.accountReceivable.findUniqueOrThrow({
+      where: { id: receivableId },
+    });
+    expect(afterPartial.status).toBe("PARCIAL");
+    expect(afterPartial.paidCents).toBe(1_000);
+
+    const payments = await prisma.receivablePayment.findMany({
+      where: { receivableId },
+    });
+    expect(payments).toHaveLength(1);
+    expect(payments[0].amountCents).toBe(1_000);
+    expect(payments[0].method).toBe("PIX");
+    expect(payments[0].note).toBe("Primeira parcela");
+
+    const receipt = await request(app)
+      .get(`/api/receivables/receipts/${receiptNumber}`)
+      .set(bearer(sellerToken));
+    expect(receipt.status, JSON.stringify(receipt.body)).toBe(200);
+    expect(receipt.body.data.amountCents).toBe(1_000);
+    expect(receipt.body.data.receivable.id).toBe(receivableId);
+
+    const crossReceipt = await request(app)
+      .get(`/api/receivables/receipts/${receiptNumber}`)
+      .set(bearer(companyBToken));
+    expect(crossReceipt.status).toBe(404);
+
+    // Resumo por cliente: saldo devedor e contas em aberto.
+    const debts = await request(app)
+      .get("/api/receivables/customers")
+      .set(bearer(sellerToken));
+    expect(debts.status).toBe(200);
+    const row = debts.body.data.find(
+      (item: { customer: { id: string } }) => item.customer.id === financeCustomerId,
+    );
+    expect(row).toBeTruthy();
+    expect(row.debtCents).toBeGreaterThan(0);
+    expect(row.openCount).toBeGreaterThanOrEqual(1);
+    expect(debts.body.meta.totals.debtCents).toBeGreaterThan(0);
+
+    // Quita o restante.
+    const settle = await request(app)
+      .post(`/api/receivables/${receivableId}/receive`)
+      .set(bearer(sellerToken))
+      .send({ amountCents: 1_400, paymentMethod: "DINHEIRO" });
+    expect(settle.status, JSON.stringify(settle.body)).toBe(200);
+    expect(settle.body.data.status).toBe("PAGA");
+    expect(settle.body.data.remainingCents).toBe(0);
   });
 
   it("expõe histórico e estatísticas do cliente com isolamento por empresa", async () => {

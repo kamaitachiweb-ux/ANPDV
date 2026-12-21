@@ -241,12 +241,15 @@ export interface CustomerSaleSummary {
 export interface CustomerReceivableSummary {
   id: string;
   amountCents: number;
+  paidCents?: number;
   dueDate: string;
   status: ReceivableStatus;
   paidAt: string | null;
   canceledAt?: string | null;
   paymentMethod: PaymentMethod | null;
   installments: number;
+  sale?: { id: string; number: number; totalCents: number; createdAt: string };
+  payments?: ReceivablePayment[];
 }
 
 export interface CustomerDetail
@@ -270,7 +273,39 @@ export interface CustomerStats {
   overdueCount: number;
 }
 
-export type ReceivableStatus = "PENDENTE" | "PAGO" | "ATRASADA" | "CANCELADA";
+export type ReceivableStatus =
+  | "EM_ABERTO"
+  | "PARCIAL"
+  | "PAGA"
+  | "ATRASADA"
+  | "CANCELADA";
+
+export interface ReceivablePayment {
+  id: string;
+  receiptNumber: number;
+  amountCents: number;
+  method: PaymentMethod;
+  note: string | null;
+  createdAt: string;
+  user?: { id: string; name: string } | null;
+}
+
+export interface CustomerDebtSummary {
+  customer: {
+    id: string;
+    name: string;
+    document: string | null;
+    phone: string | null;
+    creditLimitCents: number | null;
+  };
+  openCount: number;
+  debtCents: number;
+  overdueCount: number;
+  oldestDueDate: string | null;
+  oldestOverdueDueDate: string | null;
+  creditLimitCents: number | null;
+  availableCreditCents: number | null;
+}
 
 export interface AccountReceivable {
   id: string;
@@ -278,6 +313,8 @@ export interface AccountReceivable {
   customerId: string;
   saleId: string;
   amountCents: number;
+  paidCents: number;
+  remainingCents?: number;
   dueDate: string;
   status: ReceivableStatus;
   installments: number;
@@ -289,6 +326,7 @@ export interface AccountReceivable {
   customer: Customer;
   sale: { id: string; number: number; totalCents: number; createdAt: string };
   paidBy?: { id: string; name: string } | null;
+  payments?: ReceivablePayment[];
 }
 
 export interface DashboardSummary {
