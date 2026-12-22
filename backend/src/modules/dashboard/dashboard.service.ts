@@ -96,7 +96,7 @@ export async function salesSeries(
     Array<{ day: string; revenueCents: Num; profitCents: Num; salesCount: number }>
   >`
     SELECT
-      (s."createdAt" AT TIME ZONE 'America/Sao_Paulo')::date::text AS "day",
+      to_char(s."createdAt" - INTERVAL '3 hours', 'YYYY-MM-DD') AS "day",
       COALESCE(SUM(s."totalCents"), 0)::numeric AS "revenueCents",
       COALESCE(SUM(s."profitCents"), 0)::numeric AS "profitCents",
       COUNT(*)::int AS "salesCount"
@@ -293,7 +293,7 @@ export async function projection(
     Array<{ weekday: number; revenueCents: Num; salesCount: number }>
   >`
     SELECT
-      EXTRACT(DOW FROM (s."createdAt" AT TIME ZONE 'America/Sao_Paulo'))::int AS "weekday",
+      EXTRACT(DOW FROM (s."createdAt" - INTERVAL '3 hours'))::int AS "weekday",
       COALESCE(SUM(s."totalCents"), 0)::numeric AS "revenueCents",
       COUNT(*)::int AS "salesCount"
     FROM "Sale" s
@@ -315,11 +315,14 @@ export async function projection(
   let totalCents = 0;
   for (let index = 1; index <= input.days; index += 1) {
     const date = shiftDays(input.to, index);
-    const weekday = ((date.getUTCDay() + 6) % 7) + 1; // 1 = segunda
+    const dayIso = isoDay(date);
+    // Dia da semana em São Paulo: 1 = segunda ... 7 = domingo.
+    const [year, month, dayOfMonth] = dayIso.split("-").map(Number);
+    const weekday = ((new Date(Date.UTC(year, month - 1, dayOfMonth)).getUTCDay() + 6) % 7) + 1;
     const entry = byWeekday.get(weekday);
     const expected = entry && entry.count > 0 ? entry.total / entry.count : 0;
     totalCents += expected;
-    days.push({ day: isoDay(date), weekday, expectedCents: Math.round(expected) });
+    days.push({ day: dayIso, weekday, expectedCents: Math.round(expected) });
   }
 
   return {

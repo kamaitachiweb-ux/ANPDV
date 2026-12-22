@@ -156,7 +156,7 @@ dashboardOverviewRouter.get(
       }),
       prisma.$queryRaw<Array<{ month: string; amountCents: number }>>`
         SELECT
-          to_char(date_trunc('month', r."dueDate" AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM') AS "month",
+          to_char(date_trunc('month', r."dueDate" - INTERVAL '3 hours'), 'YYYY-MM') AS "month",
           COALESCE(SUM(r."amountCents" - r."paidCents"), 0)::numeric AS "amountCents"
         FROM "accounts_receivable" r
         WHERE r."companyId" = ${auth.companyId}
@@ -166,7 +166,7 @@ dashboardOverviewRouter.get(
       `,
       prisma.$queryRaw<Array<{ month: string; amountCents: number }>>`
         SELECT
-          to_char(date_trunc('month', p."dueDate" AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM') AS "month",
+          to_char(date_trunc('month', p."dueDate" - INTERVAL '3 hours'), 'YYYY-MM') AS "month",
           COALESCE(SUM(p."totalCents"), 0)::numeric AS "amountCents"
         FROM "Purchase" p
         WHERE p."companyId" = ${auth.companyId}
