@@ -39,12 +39,18 @@ jobs:
 
       - name: Gera o Prisma Client
         run: npm --prefix backend run db:generate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/erp_ci?schema=public
 
       - name: Testes (backend)
         run: npm --prefix backend run test
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:55432/erp_test?schema=public
 
       - name: Verifica os tipos (backend)
         run: npm --prefix backend run typecheck
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/erp_ci?schema=public
 
       - name: Lint (frontend)
         run: npm --prefix frontend run lint
