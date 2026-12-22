@@ -1,6 +1,11 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "../src/lib/prisma.js";
 
+/** Data (em UTC) de há N dias, usada para espalhar as vendas de demonstração. */
+function daysAgo(days: number): Date {
+  return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+}
+
 const products = [
   { name: "Arroz Branco 5kg", sku: "ARR001", barcode: "7891000100010", priceCents: 2890, costCents: 2100, stock: 40, minStock: 10, unit: "UN" },
   { name: "Feijão Carioca 1kg", sku: "FEI001", barcode: "7891000100027", priceCents: 890, costCents: 620, stock: 60, minStock: 15, unit: "UN" },
@@ -140,6 +145,261 @@ async function main() {
       update: { name: customer.name, phone: customer.phone, active: true },
       create: { companyId: company.id, ...customer },
     });
+  }
+
+  // ------------------------------------------------------------------
+  // Vendas de demonstração dos últimos 7 dias (alimentam o dashboard).
+  // ------------------------------------------------------------------
+  const salesCount = await prisma.sale.count({ where: { companyId: company.id } });
+  if (salesCount === 0) {
+    const seller = await prisma.user.findUnique({
+      where: { companyId_email: { companyId: company.id, email: "vendedor@demo.com" } },
+    });
+    const maria = await prisma.customer.findUnique({
+      where: { companyId_document: { companyId: company.id, document: "12345678901" } },
+    });
+    const joao = await prisma.customer.findUnique({
+      where: { companyId_document: { companyId: company.id, document: "98765432100" } },
+    });
+
+    if (seller) {
+      // Reaproveita o caixa já aberto do vendedor (o índice único permite
+      // apenas uma sessão aberta por operador).
+      const existingSession = await prisma.cashSession.findFirst({
+        where: { companyId: company.id, userId: seller.id, status: "ABERTO" },
+      });
+      const session =
+        existingSession ??
+        (await prisma.cashSession.create({
+          data: {
+            companyId: company.id,
+            userId: seller.id,
+            status: "ABERTO",
+            openingAmountCents: 10_000,
+            openedAt: daysAgo(7),
+          },
+        }));
+
+      const productRows = await prisma.product.findMany({
+        where: { companyId: company.id },
+        select: { id: true, sku: true, name: true, priceCents: true, costCents: true, stock: true },
+      });
+      const bySku = new Map(productRows.map((product) => [product.sku, product]));
+
+      const plan: Array<{
+        daysAgo: number;
+        customerId?: string;
+        items: Array<{ sku: string; quantity: number }>;
+        payments: Array<{ method: "DINHEIRO" | "PIX" | "DEBITO" | "CREDITO" | "VENDA_A_PRAZO"; share: number }>;
+        canceled?: boolean;
+      }> = [
+        {
+          daysAgo: 6,
+          items: [
+            { sku: "ARR001", quantity: 2 },
+            { sku: "LEI001", quantity: 1 },
+          ],
+          payments: [{ method: "DINHEIRO", share: 1 }],
+        },
+        {
+          daysAgo: 5,
+          items: [
+            { sku: "CAF001", quantity: 1 },
+            { sku: "PAO001", quantity: 2 },
+          ],
+          payments: [
+            { method: "PIX", share: 0.6 },
+            { method: "DEBITO", share: 0.4 },
+          ],
+        },
+        {
+          daysAgo: 4,
+          customerId: maria?.id,
+          items: [{ sku: "BAN001", quantity: 1.5 }],
+          payments: [{ method: "VENDA_A_PRAZO", share: 1 }],
+        },
+        {
+          daysAgo: 3,
+          items: [
+            { sku: "AGU001", quantity: 6 },
+            { sku: "BIS001", quantity: 2 },
+          ],
+          payments: [{ method: "DINHEIRO", share: 1 }],
+        },
+        {
+          daysAgo: 2,
+          customerId: joao?.id,
+          items: [
+            { sku: "CHO001", quantity: 3 },
+            { sku: "REF001", quantity: 2 },
+          ],
+          payments: [
+            { method: "CREDITO", share: 0.5 },
+            { method: "PIX", share: 0.5 },
+          ],
+        },
+        {
+          daysAgo: 1,
+          items: [
+            { sku: "FEI001", quantity: 2 },
+            { sku: "DET001", quantity: 1 },
+            { sku: "SAB001", quantity: 1 },
+          ],
+          payments: [{ method: "DINHEIRO", share: 1 }],
+          canceled: true,
+        },
+      ];
+
+      let sequence = 0;
+      for (const entry of plan) {
+        const createdAt = daysAgo(entry.daysAgo);
+        const items = entry.items
+          .map((item) => {
+            const product = bySku.get(item.sku);
+            if (!product) return null;
+            const totalCents = Math.round(product.priceCents * item.quantity);
+            return {
+              productId: product.id,
+              productName: product.name,
+              quantity: item.quantity,
+              unitPriceCents: product.priceCents,
+              unitCostCents: product.costCents,
+              discountCents: 0,
+              totalCents,
+            };
+          })
+          .filter((item): item is NonNullable<typeof item> => item !== null);
+        if (items.length === 0) continue;
+
+        const subtotalCents = items.reduce((acc, item) => acc + item.totalCents, 0);
+        const costTotalCents = items.reduce(
+          (acc, item) => acc + Math.round(item.unitCostCents * item.quantity),
+          0,
+        );
+        const totalCents = subtotalCents;
+        const profitCents = totalCents - costTotalCents;
+
+        sequence += 1;
+        const sale = await prisma.sale.create({
+          data: {
+            companyId: company.id,
+            number: sequence,
+            cashSessionId: session.id,
+            userId: seller.id,
+            customerId: entry.customerId ?? null,
+            status: entry.canceled ? "CANCELADA" : "CONCLUIDA",
+            subtotalCents,
+            discountCents: 0,
+            totalCents,
+            costTotalCents,
+            profitCents,
+            changeCents: 0,
+            createdAt,
+            canceledAt: entry.canceled ? createdAt : null,
+            canceledByUserId: entry.canceled ? seller.id : null,
+            cancelReason: entry.canceled ? "Cliente desistiu da compra no caixa" : null,
+            items: { create: items },
+          },
+        });
+
+        if (!entry.canceled) {
+          let remaining = totalCents;
+          for (const [index, payment] of entry.payments.entries()) {
+            const amountCents =
+              index === entry.payments.length - 1
+                ? remaining
+                : Math.round(totalCents * payment.share);
+            remaining -= amountCents;
+            if (amountCents <= 0) continue;
+            await prisma.salePayment.create({
+              data: {
+                saleId: sale.id,
+                method: payment.method,
+                amountCents,
+                receivedCents: payment.method === "DINHEIRO" ? amountCents : null,
+                changeCents: 0,
+                installments: payment.method === "CREDITO" ? 3 : null,
+              },
+            });
+            if (payment.method === "DINHEIRO") {
+              await prisma.cashMovement.create({
+                data: {
+                  companyId: company.id,
+                  cashSessionId: session.id,
+                  userId: seller.id,
+                  type: "VENDA",
+                  amountCents,
+                  paymentMethod: "DINHEIRO",
+                  saleId: sale.id,
+                  reason: `Venda #${String(sale.number).padStart(6, "0")}`,
+                  createdAt,
+                },
+              });
+            }
+          }
+
+          if (entry.payments.some((payment) => payment.method === "VENDA_A_PRAZO")) {
+            await prisma.accountReceivable.create({
+              data: {
+                companyId: company.id,
+                customerId: entry.customerId ?? maria?.id ?? joao?.id ?? "",
+                saleId: sale.id,
+                amountCents: totalCents,
+                paidCents: 0,
+                dueDate: new Date(createdAt.getTime() + 15 * 86400000),
+                status: "EM_ABERTO",
+                installments: 1,
+                createdAt,
+              },
+            });
+          }
+
+          for (const item of items) {
+            await prisma.stockMovement.create({
+              data: {
+                companyId: company.id,
+                productId: item.productId,
+                userId: seller.id,
+                type: "VENDA",
+                quantity: item.quantity,
+                previousStock: item.quantity,
+                newStock: 0,
+                unitCostCents: item.unitCostCents,
+                totalCostCents: Math.round(item.unitCostCents * item.quantity),
+                reason: `Venda #${String(sale.number).padStart(6, "0")}`,
+                saleId: sale.id,
+                createdAt,
+              },
+            });
+            await prisma.product.update({
+              where: { id: item.productId },
+              data: { stock: { decrement: item.quantity } },
+            });
+          }
+        }
+
+        await prisma.auditLog.create({
+          data: {
+            companyId: company.id,
+            userId: seller.id,
+            action: entry.canceled ? "VENDA_CANCELADA" : "VENDA_CONCLUIDA",
+            entity: "SALE",
+            entityId: sale.id,
+            metadata: {
+              number: sale.number,
+              totalCents,
+              reason: entry.canceled ? "Cliente desistiu da compra no caixa" : undefined,
+            },
+            createdAt,
+          },
+        });
+      }
+
+      await prisma.company.update({
+        where: { id: company.id },
+        data: { saleSequence: sequence },
+      });
+    }
   }
 
   console.log("");

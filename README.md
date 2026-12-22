@@ -44,7 +44,7 @@ backend/
   src/modules/cash            # abertura, sangria, reforço, fechamento e histórico
   src/modules/sales           # venda transacional, pagamento misto, cancelamento
   src/modules/users           # equipe e permissões
-  src/modules/dashboard       # indicadores do dia
+  src/modules/dashboard       # resumo do dia e visão consolidada com gráficos
   src/services/stock.ts       # custo médio, arredondamento e conversão de quantidades
   src/middleware/auth.ts      # JWT, tenant, assinatura e cargos
   tests/                      # testes unitários + integração real com PostgreSQL
@@ -109,9 +109,10 @@ Empresa (código): `mercado-demo`
 | VENDEDOR | `marcos@demo.com` | `marcos123` |
 | ESTOQUE | `estoque@demo.com` | `estoque123` |
 
-O seed **não abre caixa** e inclui o fornecedor demo **Distribuidora Central**, além dos
-clientes demo **Maria Souza** e **João Lima** (com limite de crédito). Abra o caixa no
-sistema antes de vender.
+O seed inclui o fornecedor demo **Distribuidora Central**, os clientes demo **Maria Souza**
+e **João Lima** (com limite de crédito) e **6 vendas de demonstração** dos últimos 7 dias
+(dinheiro, PIX, débito, crédito e venda a prazo, uma cancelada) para o dashboard já nascer
+com gráficos. Ele **não abre caixa**: abra o caixa no sistema antes de vender.
 
 ## Navegação e temas
 
@@ -150,6 +151,23 @@ agrupados por seção:
 - Histórico com filtro por data, status e operador (ADMIN/GERENTE veem todos; VENDEDOR
   vê somente os seus).
 - Venda bloqueada sem caixa aberto.
+
+### Dashboard
+- `GET /api/dashboard/overview?period=today|7d|30d|month|custom` — visão consolidada do
+  negócio, com **todos os agregados calculados no banco** (SQL parametrizado e `groupBy`)
+  e sempre filtrados por `company_id`.
+- **Indicadores:** faturamento, lucro estimado (preço de venda − custo congelado na venda),
+  ticket médio, itens vendidos, estoque crítico, sem estoque, a receber e a pagar.
+- **Gráficos (Recharts):** vendas por dia (receita × lucro), produtos mais vendidos, vendas
+  por forma de pagamento, por funcionário e por categoria, contas a pagar × a receber por
+  mês e **projeção dos próximos 30 dias** (média por dia da semana dos últimos 56 dias,
+  com o método descrito na própria tela).
+- **Filtro de período:** hoje, 7 dias, 30 dias, mês atual ou personalizado (datas livres).
+- Listas com dados reais: últimas vendas, estoque baixo, **alertas** (estoque crítico,
+  fiados e contas a pagar atrasados, vendas canceladas) e **atividades recentes** (auditoria).
+- Skeletons de carregamento, estados vazios com ação principal e layout responsivo.
+- O seed cria **6 vendas de demonstração** dos últimos 7 dias (dinheiro, PIX, débito,
+  crédito e venda a prazo, uma delas cancelada) para o dashboard nascer com gráficos reais.
 
 ### PDV
 - Tela cheia, sem sidebar, com cabeçalho enxuto de operador, caixa e relógio.
@@ -363,7 +381,7 @@ npm test
 
 Os testes sobem um PostgreSQL embutido separado (porta 55432), aplicam todas as
 migrations em um banco novo, criam duas empresas e exercitam via HTTP. Atualmente são
-**45 testes** (34 de integração + 11 unitários).
+**46 testes** (35 de integração + 11 unitários).
 
 - login, refresh token e isolamento entre empresas;
 - bloqueio de venda sem caixa;

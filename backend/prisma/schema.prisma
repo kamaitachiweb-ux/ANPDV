@@ -430,6 +430,7 @@ model Purchase {
   @@unique([companyId, supplierId, number, serie])
   @@index([companyId, entryDate])
   @@index([companyId, status])
+  @@index([companyId, paymentStatus, dueDate])
   @@map("Purchase")
 }
 

@@ -1467,6 +1467,50 @@ describe("PDV: troco, pagamento dividido, fiado e fechamento", () => {
     expect(other.body.meta.total).toBe(0);
   });
 
+  it("monta o painel com agregados reais e isola por empresa", async () => {
+    const overview = await request(app)
+      .get("/api/dashboard/overview")
+      .query({ period: "30d" })
+      .set(bearer(managerToken));
+    expect(overview.status, JSON.stringify(overview.body)).toBe(200);
+
+    const data = overview.body.data;
+    expect(data.kpis.salesCount).toBeGreaterThanOrEqual(1);
+    expect(data.kpis.revenueCents).toBeGreaterThan(0);
+    expect(data.kpis.averageTicketCents).toBeGreaterThan(0);
+    expect(data.series).toHaveLength(30);
+    expect(data.series.some((point: { salesCount: number }) => point.salesCount > 0)).toBe(true);
+    expect(data.paymentMethods.length).toBeGreaterThan(0);
+    expect(data.sellers.length).toBeGreaterThan(0);
+    expect(data.topProducts.length).toBeGreaterThan(0);
+    expect(data.categories.length).toBeGreaterThan(0);
+    expect(data.finance.months).toHaveLength(6);
+    expect(data.projection.days).toHaveLength(30);
+    expect(data.alerts.length).toBeGreaterThan(0);
+    expect(data.activities.length).toBeGreaterThan(0);
+
+    const today = await request(app)
+      .get("/api/dashboard/overview")
+      .query({ period: "today" })
+      .set(bearer(managerToken));
+    expect(today.status).toBe(200);
+    expect(today.body.data.series).toHaveLength(1);
+    expect(today.body.data.kpis.salesCount).toBeLessThanOrEqual(data.kpis.salesCount);
+
+    const invalid = await request(app)
+      .get("/api/dashboard/overview")
+      .query({ period: "custom" })
+      .set(bearer(managerToken));
+    expect(invalid.status).toBe(400);
+
+    const other = await request(app)
+      .get("/api/dashboard/overview")
+      .set(bearer(companyBToken));
+    expect(other.status).toBe(200);
+    expect(other.body.data.kpis.salesCount).toBe(0);
+    expect(other.body.data.kpis.revenueCents).toBe(0);
+  });
+
   it("expõe histórico e estatísticas do cliente com isolamento por empresa", async () => {    const detail = await request(app)
       .get(`/api/customers/${financeCustomerId}`)
       .set(bearer(sellerToken));

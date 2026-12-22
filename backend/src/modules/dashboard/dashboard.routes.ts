@@ -2,8 +2,11 @@ import { Router } from "express";
 import { prisma } from "../../lib/prisma.js";
 import { asyncHandler } from "../../lib/http.js";
 import { endOfTodaySaoPaulo, startOfTodaySaoPaulo } from "../../lib/dates.js";
+import { dashboardOverviewRouter } from "./dashboard-overview.routes.js";
 
 export const dashboardRouter = Router();
+
+dashboardRouter.use(dashboardOverviewRouter);
 
 dashboardRouter.get(
   "/summary",

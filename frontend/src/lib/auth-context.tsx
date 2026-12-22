@@ -27,12 +27,24 @@ const AuthContext = createContext<AuthContextValue | null>(null);
  */
 let sessionBootstrap: Promise<{ user: User; company: Company } | null> | null = null;
 
+/** Lê o `exp` do JWT para não chamar /auth/me com token já vencido. */
+function tokenIsExpired(token: string): boolean {
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1] ?? "")) as { exp?: number };
+    if (typeof payload.exp !== "number") return false;
+    return payload.exp * 1000 <= Date.now() + 30_000;
+  } catch {
+    return false;
+  }
+}
+
 function bootstrapSession(): Promise<{ user: User; company: Company } | null> {
   if (sessionBootstrap) return sessionBootstrap;
 
   sessionBootstrap = (async () => {
     try {
-      if (getToken()) {
+      const token = getToken();
+      if (token && !tokenIsExpired(token)) {
         return await api.get<{ user: User; company: Company }>("/auth/me");
       }
       const session = await api.post<AuthResponse>("/auth/refresh");
