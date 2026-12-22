@@ -184,6 +184,18 @@ agrupados por seção:
   duplicidade em retry.
 - Comprovante não fiscal em `/cupom/[id]`, com cliente, formas, parcelas, recebido e troco.
 
+### Histórico de vendas
+- Lista com número, data/hora, operador, cliente, forma de pagamento, itens, total e status.
+- Filtros por **período**, **status**, **forma de pagamento** (dinheiro, PIX, débito, crédito,
+  venda a prazo), **operador** e **cliente/nº da venda**.
+- Cards com o resumo real do filtro: vendas concluídas, faturamento, ticket médio, lucro
+  estimado e canceladas (calculados no banco, sempre por `company_id`).
+- Etiqueta **“A PRAZO”** com o status da conta (em aberto, parcial, paga, atrasada,
+  cancelada) na própria listagem.
+- Detalhe com itens, custo congelado, pagamentos, troco, lucro e, quando cancelada, o
+  **motivo**, o **autor** e a **data/hora** do cancelamento.
+- **Reimpressão** do comprovante não fiscal (80 mm) em `/cupom/[id]`.
+
 ### Formas de pagamento e venda a prazo
 - Formas: **DINHEIRO, PIX, DÉBITO, CRÉDITO e VENDA A PRAZO**.
 - **F5** abre a escolha de forma em dois passos:
@@ -351,7 +363,7 @@ npm test
 
 Os testes sobem um PostgreSQL embutido separado (porta 55432), aplicam todas as
 migrations em um banco novo, criam duas empresas e exercitam via HTTP. Atualmente são
-**44 testes** (33 de integração + 11 unitários).
+**45 testes** (34 de integração + 11 unitários).
 
 - login, refresh token e isolamento entre empresas;
 - bloqueio de venda sem caixa;
@@ -376,7 +388,8 @@ migrations em um banco novo, criam duas empresas e exercitam via HTTP. Atualment
 - venda a prazo, criação de conta a receber, limite de crédito e recebimento no caixa;
 - recebimento parcial com recibo numerado, status `PARCIAL`, extrato por cliente e
   isolamento do recibo entre empresas;
-- fechamento somando cada forma de pagamento e o dinheiro líquido.
+- fechamento somando cada forma de pagamento e o dinheiro líquido;
+- filtro do histórico por forma de pagamento e totais do período no resumo.
 
 Também há testes unitários de descontos, totais, arredondamento, custo médio ponderado
 e fusos.

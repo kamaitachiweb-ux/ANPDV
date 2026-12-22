@@ -728,6 +728,13 @@ export async function listSales(
       from?: string;
       to?: string;
       status: "CONCLUIDA" | "CANCELADA" | "all";
+      paymentMethod:
+        | "all"
+        | "DINHEIRO"
+        | "PIX"
+        | "DEBITO"
+        | "CREDITO"
+        | "VENDA_A_PRAZO";
       userId?: string;
       q?: string;
       skip: number;
@@ -742,6 +749,9 @@ export async function listSales(
     companyId: input.companyId,
     ...(scopedUserId ? { userId: scopedUserId } : {}),
     ...(input.filters.status === "all" ? {} : { status: input.filters.status }),
+    ...(input.filters.paymentMethod === "all"
+      ? {}
+      : { payments: { some: { method: input.filters.paymentMethod } } }),
     ...(input.filters.from || input.filters.to
       ? {
           createdAt: {
@@ -760,7 +770,7 @@ export async function listSales(
       : {}),
   };
 
-  const [total, sales] = await Promise.all([
+  const [total, sales, closedAggregate, canceledCount] = await Promise.all([
     tx.sale.count({ where }),
     tx.sale.findMany({
       where,
@@ -776,9 +786,28 @@ export async function listSales(
         _count: { select: { items: true } },
       },
     }),
+    tx.sale.aggregate({
+      where: { ...where, status: "CONCLUIDA" },
+      _count: { _all: true },
+      _sum: { totalCents: true, profitCents: true },
+    }),
+    tx.sale.count({ where: { ...where, status: "CANCELADA" } }),
   ]);
 
-  return { total, sales };
+  const salesCount = closedAggregate._count._all;
+  const revenueCents = closedAggregate._sum.totalCents ?? 0;
+
+  return {
+    total,
+    sales,
+    totals: {
+      salesCount,
+      canceledCount,
+      revenueCents,
+      profitCents: closedAggregate._sum.profitCents ?? 0,
+      averageTicketCents: salesCount > 0 ? Math.round(revenueCents / salesCount) : 0,
+    },
+  };
 }
 
 export function formatCents(cents: number): string {

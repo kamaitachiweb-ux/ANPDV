@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import {
+  Ban,
+  Banknote,
   CalendarDays,
   Eye,
   Filter,
@@ -11,12 +13,15 @@ import {
   Printer,
   ReceiptText,
   RefreshCw,
+  ScanBarcode,
   Search,
+  ShoppingCart,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { CancelSaleDialog } from "@/components/pdv/cancel-sale-dialog";
+import { StatCard } from "@/components/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -63,6 +68,7 @@ import type {
   SaleListItem,
   User,
 } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import {
   refreshCash,
   refreshDashboard,
@@ -70,13 +76,23 @@ import {
   refreshSales,
 } from "@/lib/swr-helpers";
 
+interface SalesMeta extends PaginationMeta {
+  totals?: {
+    salesCount: number;
+    canceledCount: number;
+    revenueCents: number;
+    profitCents: number;
+    averageTicketCents: number;
+  };
+}
+
 export default function SalesPage() {
   const { user } = useAuth();
   const isManager = user?.role === "ADMIN" || user?.role === "GERENTE";
-
   const [from, setFrom] = useState(firstDayOfMonthISO());
   const [to, setTo] = useState(todayISO());
   const [status, setStatus] = useState("all");
+  const [paymentMethod, setPaymentMethod] = useState("all");
   const [operator, setOperator] = useState("all");
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -100,25 +116,27 @@ export default function SalesPage() {
       from,
       to,
       status,
+      paymentMethod,
       page: String(page),
       pageSize: "12",
     });
     if (isManager && operator !== "all") params.set("userId", operator);
     if (debouncedQuery) params.set("q", debouncedQuery);
     return `/sales?${params.toString()}`;
-  }, [from, to, status, operator, page, isManager, debouncedQuery]);
+  }, [from, to, status, paymentMethod, operator, page, isManager, debouncedQuery]);
 
   const {
     data,
     error,
     isLoading,
     mutate,
-  } = useSWR<{ data: SaleListItem[]; meta?: PaginationMeta }>(
+  } = useSWR<{ data: SaleListItem[]; meta?: SalesMeta }>(
     key,
     (path: string) => api.getWithMeta<SaleListItem[]>(path),
   );
 
   const sales = data?.data ?? [];
+  const totals = data?.meta?.totals;
   const totalPages = Math.max(1, Math.ceil((data?.meta?.total ?? 0) / 12));
 
   async function cancelSale(reason: string) {
@@ -148,11 +166,49 @@ export default function SalesPage() {
         title="Vendas"
         description="Histórico completo com comprovantes e cancelamentos."
         actions={
-          <Button variant="outline" onClick={() => void mutate()}>
-            <RefreshCw className="size-4" /> Atualizar
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => void mutate()}>
+              <RefreshCw className="size-4" /> Atualizar
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/pdv">
+                <ScanBarcode className="size-4" /> Nova venda
+              </Link>
+            </Button>
+          </>
         }
       />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Vendas no período"
+          value={totals ? String(totals.salesCount) : "—"}
+          hint={`${data?.meta?.total ?? 0} registro(s) na lista`}
+          icon={ReceiptText}
+          tone="emerald"
+        />
+        <StatCard
+          label="Faturamento"
+          value={totals ? formatBRL(totals.revenueCents) : "—"}
+          hint="Vendas concluídas do filtro"
+          icon={Banknote}
+          tone="sky"
+        />
+        <StatCard
+          label="Ticket médio"
+          value={totals ? formatBRL(totals.averageTicketCents) : "—"}
+          hint="Média por venda concluída"
+          icon={ShoppingCart}
+          tone="violet"
+        />
+        <StatCard
+          label="Canceladas"
+          value={totals ? String(totals.canceledCount) : "—"}
+          hint="Mantidas no histórico"
+          icon={Ban}
+          tone={totals && totals.canceledCount > 0 ? "amber" : "zinc"}
+        />
+      </div>
 
       <Card>
         <CardHeader className="gap-3">
@@ -199,6 +255,28 @@ export default function SalesPage() {
                   <SelectItem value="all">Todas</SelectItem>
                   <SelectItem value="CONCLUIDA">Concluídas</SelectItem>
                   <SelectItem value="CANCELADA">Canceladas</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-[11px] text-muted-foreground">Forma de pagamento</Label>
+              <Select
+                value={paymentMethod}
+                onValueChange={(value) => {
+                  setPaymentMethod(value);
+                  setPage(1);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas</SelectItem>
+                  <SelectItem value="DINHEIRO">Dinheiro</SelectItem>
+                  <SelectItem value="PIX">PIX</SelectItem>
+                  <SelectItem value="DEBITO">Débito</SelectItem>
+                  <SelectItem value="CREDITO">Crédito</SelectItem>
+                  <SelectItem value="VENDA_A_PRAZO">Venda a prazo</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -294,7 +372,7 @@ export default function SalesPage() {
                       ) : null}
                     </TableCell>
                     <TableCell>
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap items-center gap-1">
                         {sale.payments.map((payment) => (
                           <span
                             key={payment.id}
@@ -303,6 +381,23 @@ export default function SalesPage() {
                             {paymentLabel(payment.method)}
                           </span>
                         ))}
+                        {sale.receivable ? (
+                          <span
+                            className={cn(
+                              "rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
+                              sale.receivable.status === "PAGA"
+                                ? "chip-emerald"
+                                : sale.receivable.status === "ATRASADA"
+                                  ? "chip-red"
+                                  : sale.receivable.status === "CANCELADA"
+                                    ? "chip-zinc"
+                                    : "chip-amber",
+                            )}
+                            title={`Conta a prazo: ${receivableStatusLabel(sale.receivable.status)}`}
+                          >
+                            A PRAZO · {receivableStatusLabel(sale.receivable.status)}
+                          </span>
+                        ) : null}
                       </div>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">

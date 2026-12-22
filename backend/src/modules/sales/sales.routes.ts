@@ -36,7 +36,15 @@ salesRouter.get(
       userId: auth.userId,
       filters: { ...filters, skip, take },
     });
-    res.json({ data: result.sales, meta: { total: result.total, page, pageSize } });
+    res.json({
+      data: result.sales,
+      meta: {
+        total: result.total,
+        page,
+        pageSize,
+        totals: result.totals,
+      },
+    });
   }),
 );
 

@@ -1425,8 +1425,49 @@ describe("PDV: troco, pagamento dividido, fiado e fechamento", () => {
     expect(settle.body.data.remainingCents).toBe(0);
   });
 
-  it("expõe histórico e estatísticas do cliente com isolamento por empresa", async () => {
-    const detail = await request(app)
+  it("filtra o histórico por forma de pagamento e devolve os totais do período", async () => {
+    const all = await request(app)
+      .get("/api/sales")
+      .query({ from: "2026-01-01", to: "2026-12-31" })
+      .set(bearer(managerToken));
+    expect(all.status, JSON.stringify(all.body)).toBe(200);
+    expect(all.body.meta.totals.salesCount).toBeGreaterThanOrEqual(1);
+    expect(all.body.meta.totals.revenueCents).toBeGreaterThan(0);
+    expect(all.body.meta.totals.averageTicketCents).toBeGreaterThan(0);
+    expect(all.body.meta.totals.profitCents).toBeGreaterThan(0);
+
+    const cash = await request(app)
+      .get("/api/sales")
+      .query({ paymentMethod: "DINHEIRO" })
+      .set(bearer(managerToken));
+    expect(cash.status).toBe(200);
+    expect(cash.body.data.length).toBeGreaterThanOrEqual(1);
+    expect(
+      cash.body.data.every((sale: { payments: Array<{ method: string }> }) =>
+        sale.payments.some((payment) => payment.method === "DINHEIRO"),
+      ),
+    ).toBe(true);
+
+    const pix = await request(app)
+      .get("/api/sales")
+      .query({ paymentMethod: "PIX" })
+      .set(bearer(managerToken));
+    expect(pix.status).toBe(200);
+    expect(pix.body.meta.total).toBeGreaterThanOrEqual(1);
+    expect(
+      pix.body.data.every((sale: { payments: Array<{ method: string }> }) =>
+        sale.payments.some((payment) => payment.method === "PIX"),
+      ),
+    ).toBe(true);
+
+    const other = await request(app)
+      .get("/api/sales")
+      .set(bearer(companyBToken));
+    expect(other.status).toBe(200);
+    expect(other.body.meta.total).toBe(0);
+  });
+
+  it("expõe histórico e estatísticas do cliente com isolamento por empresa", async () => {    const detail = await request(app)
       .get(`/api/customers/${financeCustomerId}`)
       .set(bearer(sellerToken));
     expect(detail.status, JSON.stringify(detail.body)).toBe(200);

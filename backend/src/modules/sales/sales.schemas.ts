@@ -86,6 +86,9 @@ export const listSalesQuerySchema = z.object({
   from: isoDate.optional(),
   to: isoDate.optional(),
   status: z.enum(["CONCLUIDA", "CANCELADA", "all"]).default("all"),
+  paymentMethod: z
+    .enum(["all", "DINHEIRO", "PIX", "DEBITO", "CREDITO", "VENDA_A_PRAZO"])
+    .default("all"),
   userId: z.string().trim().min(1).optional(),
   q: z.string().trim().max(30).optional(),
   page: z.coerce.number().int().positive().optional(),
