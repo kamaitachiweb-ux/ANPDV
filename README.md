@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/kamaitachiweb-ux/ANPDV/actions/workflows/ci.yml">
-    <img alt="CI" src="https://img.shields.io/badge/ci-passing-047857?style=flat-square&labelColor=111827">
+    <img alt="CI" src="https://github.com/kamaitachiweb-ux/ANPDV/actions/workflows/ci.yml/badge.svg?branch=main">
   </a>
   <a href="./LICENSE">
     <img alt="Licença" src="https://img.shields.io/badge/licen%C3%A7a-propriet%C3%A1ria-111827?style=flat-square&labelColor=047857">
