@@ -1,0 +1,51 @@
+---
+name: Relato de problema
+description: Ajude a encontrar e corrigir problemas do ANPDV.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Obrigado por relatar um problema no **ANPDV**.
+        Vulnerabilidades de segurança devem ser enviadas para **seguranca@anovastudio.com**,
+        e não por aqui.
+
+  - type: textarea
+    id: descricao
+    attributes:
+      label: O que aconteceu?
+      description: Descreva o problema e o que você esperava.
+    validations:
+      required: true
+
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como reproduzir?
+      description: Passos numerados para chegar no problema.
+    validations:
+      required: true
+
+  - type: input
+    id: ambiente
+    attributes:
+      label: Ambiente
+      placeholder: local / homologação / produção
+    validations:
+      required: true
+
+  - type: input
+    id: versao
+    attributes:
+      label: Versão ou commit
+      placeholder: ex.: 1.0 / abc1234
+    validations:
+      required: true
+
+  - type: textarea
+    id: anexos
+    attributes:
+      label: Anexos
+      description: Logs ou capturas de tela (remova dados pessoais).
+    validations:
+      required: false

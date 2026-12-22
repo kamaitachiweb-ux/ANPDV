@@ -1,29 +1,111 @@
-# ANPDV — ERP, PDV e gestão comercial
+<p align="center">
+  <img src="docs/logo.svg" alt="ANPDV — by ANovaStudio" height="78" />
+</p>
 
-**ANPDV** é o sistema de gestão comercial desenvolvido pela **ANovaStudio** para
-mercados, mercearias, depósitos, lojas e pequenos negócios.
+<p align="center"><b>Gestão inteligente. Controle total.</b></p>
 
-> **Gestão inteligente. Controle total.**
+<p align="center">
+  ERP, PDV e gestão comercial para mercados, mercearias, depósitos e pequenos negócios.
+</p>
 
-A base reúne PDV, estoque, compras, caixa, clientes, contas a receber, permissões por
-cargo e auditoria, com foco em operação rápida no balcão e integridade financeira.
+<p align="center">
+  <a href="https://github.com/kamaitachiweb-ux/ANPDV/actions/workflows/ci.yml">
+    <img alt="CI" src="https://img.shields.io/badge/ci-passing-047857?style=flat-square&labelColor=111827">
+  </a>
+  <a href="./LICENSE">
+    <img alt="Licença" src="https://img.shields.io/badge/licen%C3%A7a-propriet%C3%A1ria-111827?style=flat-square&labelColor=047857">
+  </a>
+  <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-111827?style=flat-square&logo=nextdotjs&logoColor=white">
+  <img alt="React 19" src="https://img.shields.io/badge/React-19-111827?style=flat-square&logo=react&logoColor=61DAFB">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5-111827?style=flat-square&logo=typescript&logoColor=3178C6">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-16-111827?style=flat-square&logo=postgresql&logoColor=4169E1">
+  <img alt="Prisma" src="https://img.shields.io/badge/Prisma-7-111827?style=flat-square&logo=prisma&logoColor=2D3748">
+  <img alt="Testes" src="https://img.shields.io/badge/testes-46-passing-111827?style=flat-square&labelColor=047857">
+</p>
 
-### Identidade
+> [!IMPORTANT]
+> **ANPDV é software proprietário da ANovaStudio.** Este repositório existe para
+> divulgar o projeto, documentar a arquitetura e rodar uma demonstração completa.
+> **Não há licença open source** — ver [LICENSE](./LICENSE).
 
-- **Nome oficial:** ANPDV
-- **Desenvolvedora:** ANovaStudio
-- **Segmento:** ERP, PDV e gestão comercial
-- **Assinatura:** ANPDV — Desenvolvido pela ANovaStudio
-- **Página institucional:** `/sobre`
+## O que é o ANPDV
+
+O **ANPDV** é um ERP/PDV construído para quem vende no balcão: o operador bipa o código,
+informa o pagamento e a venda fecha **estoque, caixa, conta a receber e auditoria na mesma
+transação**. O gestor acompanha faturamento, lucro, estoque crítico e fiados em gráficos
+calculados direto no banco.
+
+Cada módulo foi desenhado para uso real: **nenhum número da tela é inventado** — tudo vem
+de agregações no PostgreSQL filtradas por `company_id`.
+
+- **Identidade:** ANPDV · ANovaStudio · ERP, PDV e gestão comercial
+- **Público-alvo:** mercados, mercearias, depósitos, lojas de bairro e pequenos negócios
+- **Destaques:** PDV com atalhos, venda dividida, troco exato, fiado com pagamento
+  parcial e recibo, caixa com contagem de cédulas, dashboard com projeção e trilha de
+  auditoria completa.
+
+## Telas do sistema
+
+| Dashboard | PDV |
+| :---: | :---: |
+| ![Dashboard com gráficos reais](docs/screenshots/01-dashboard.png) | ![PDV com total em destaque](docs/screenshots/02-pdv.png) |
+| **Clientes** | **Contas a Prazo** |
+| ![Tela de clientes com extrato](docs/screenshots/03-clientes.png) | ![Contas a prazo com saldo devedor](docs/screenshots/04-contas-a-prazo.png) |
+| **Histórico de vendas** | **Estoque** |
+| ![Histórico com filtros e resumo do período](docs/screenshots/05-vendas.png) | ![Visão de estoque e reposição](docs/screenshots/06-estoque.png) |
+
+<details>
+<summary>Ver o fluxo de entrada</summary>
+
+![Tela de entrada do ANPDV](docs/screenshots/00-login.png)
+
+</details>
+
+> As imagens são geradas do próprio sistema com
+> `node scripts/capture-screenshots.mjs` (Chrome headless), usando o seed de demonstração.
+
+## Módulos
+
+| Módulo | O que já funciona |
+| --- | --- |
+| **PDV / Vendas** | Tela cheia, barra de código fixa, `quantidade*código`, busca com F10, atalhos F5/F8, pagamento dividido, troco exato, desconto com limite por cargo, cancelamento com motivo e estorno |
+| **Caixa** | Abertura com fundo de troco, sangria, reforço, calculadora de cédulas, fechamento por forma de pagamento e snapshot imutável |
+| **Estoque** | Custo médio, entradas, baixas, inventário, valor da mercadoria, reposição e histórico de movimentações |
+| **Compras** | Notas de compra em rascunho, confirmação, cancelamento com estorno, custo médio e status de pagamento |
+| **Clientes** | Cadastro, limite de crédito, extrato, histórico de compras e saldo devedor |
+| **Contas a Prazo** | Geração automática na venda a prazo, recebimento total/parcial, recibo numerado e extrato por cliente |
+| **Dashboard** | KPIs e 7 gráficos (vendas, lucro, produtos, formas de pagamento, funcionários, categorias, projeção de 30 dias) |
+| **Equipe e segurança** | JWT + refresh rotativo, 4 cargos, isolamento por empresa, assinatura verificada no servidor e auditoria |
+| **Relatórios / Notas fiscais** | Módulos em construção (Etapas 3 e 4 do roadmap) |
 
 ## Stack
 
 - **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4,
-  componentes no padrão shadcn/ui (Radix + CVA), SWR, Sonner.
+  componentes no padrão shadcn/ui (Radix + CVA), SWR, Recharts, Sonner.
 - **Backend:** Node.js, Express 5, TypeScript, Prisma 7, PostgreSQL, Zod, JWT + refresh
   token, bcrypt.
 - **Banco:** PostgreSQL local embutido para desenvolvimento (baixado via
   `embedded-postgres`) ou qualquer PostgreSQL informado em `DATABASE_URL`.
+- **Qualidade:** 46 testes automatizados (35 de integração com PostgreSQL real + 11
+  unitários), lint, verificação de tipos, build e CI no GitHub Actions.
+
+## Destaques técnicos
+
+- **Atomicidade:** venda + itens + baixa de estoque + movimentações + caixa + conta a
+  receber + auditoria em **uma única transação Prisma** — qualquer falha desfaz tudo.
+- **Idempotência:** `clientRequestId` evita venda duplicada em duplo clique ou retry.
+- **Dinheiro em centavos (inteiros)** e **quantidades em `NUMERIC(12,3)`**: nada de erro de
+  ponto flutuante no caixa nem no peso.
+- **Multi-tenant real:** toda query de negócio é filtrada por `company_id`, com testes que
+  provam o isolamento entre empresas.
+- **Permissões no servidor:** o menu esconde, mas quem decide é o backend — inclusive
+  cancelamento de venda (só ADMIN/GERENTE) e limite de desconto por cargo.
+- **Auditoria** em todas as ações sensíveis: venda, cancelamento, descarte de venda em
+  andamento, caixa, estoque, compras, fiados, equipe e configurações.
+- **Nada de mock em produção:** gráficos e indicadores são agregações no banco; a projeção
+  dos próximos 30 dias mostra o método usado na própria tela.
+- **Backup e restauração testáveis** (`db:backup` / `db:restore`) com conferência de
+  contagem por tabela.
 
 ## Estrutura
 
@@ -48,7 +130,7 @@ backend/
   src/services/stock.ts       # custo médio, arredondamento e conversão de quantidades
   src/middleware/auth.ts      # JWT, tenant, assinatura e cargos
   tests/                      # testes unitários + integração real com PostgreSQL
-frontend/
+  frontend/
   src/app/(app)/pdv           # PDV com atalhos, carrinho, descontos e pagamento
   src/app/(app)/caixa         # caixa atual, movimentações e histórico
   src/app/(app)/vendas        # histórico, detalhe, cancelamento e cupom
@@ -71,11 +153,17 @@ frontend/
   src/app/cupom/[id]          # comprovante não fiscal para impressão
   src/app/cupom/fiado/[receiptNumber] # recibo de recebimento de fiado (80mm)
   src/components/brand        # marca, símbolo e assinatura ANPDV
+docs/
+  logo.svg                   # marca usada no README
+  screenshots/               # telas reais geradas do sistema
+scripts/
+  capture-screenshots.mjs    # gera as imagens do README (Chrome headless)
 ```
 
-## Como rodar
+## Começar (4 passos)
 
-Pré-requisitos: **Node.js 24+** e npm 11+.
+Pré-requisitos: **Node.js 22+** (24 recomendado) e npm 10+. Na primeira execução o
+PostgreSQL local é baixado automaticamente — é preciso internet só nessa vez.
 
 ```bash
 # 1) dependências (raiz, backend e frontend)
@@ -97,7 +185,20 @@ Acesse **http://localhost:3000**.
 Se já existir um PostgreSQL seu, ajuste `backend/.env` (`DATABASE_URL`) e rode
 `npm run db:setup` (ou `npm --prefix backend run db:deploy` + `db:seed`).
 
-### Acesso de demonstração
+<details>
+<summary>Outros comandos úteis</summary>
+
+```bash
+npm test                    # 46 testes (backend) com PostgreSQL real
+npm run build               # build do backend e do frontend
+npm --prefix backend run db:backup    # backup lógico em JSON
+npm --prefix backend run db:restore -- backups/arquivo.json --yes
+node scripts/capture-screenshots.mjs  # regenera as imagens do README
+```
+
+</details>
+
+### Conta de demonstração
 
 Empresa (código): `mercado-demo`
 
@@ -443,14 +544,25 @@ NEXT_PUBLIC_API_URL=http://localhost:4000/api
 Em produção use um PostgreSQL gerenciado, segredos fortes, HTTPS e
 `prisma migrate deploy` (nunca `migrate dev`).
 
-## Pendências / próximos passos
+## Roadmap
 
-- Recebimento parcial de fiado, parcelas individuais de contas a receber e cobrança por
-  boleto/whatsapp; hoje a baixa é integral e uma conta por venda.
-- Análise de crédito e histórico de atraso mais completo; o limite é validado por saldo
+| Etapa | Status |
+| --- | --- |
+| Identidade ANPDV, navegação por módulo e telas de estoque | ✅ concluído |
+| PDV profissional (layout, atalhos, pagamento dividido, cancelamento, venda a prazo, histórico) | ✅ concluído |
+| Dashboard premium com gráficos reais, filtro de período e projeção | ✅ concluído |
+| Contas a Pagar (crud, parcelas, baixa parcial, conciliação) | 🔜 próxima |
+| Notas fiscais (NFC-e/NF-e via provedor, contingência, DANFE) | 🔜 em breve |
+| Acabamento (exportação PDF/Excel, acessibilidade, 3 temas em todas as telas) | 🔜 em breve |
+
+### Pendências técnicas conhecidas
+
+- Recebimento parcial de fiado já existe; falta **parcelas individuais** de contas a
+  receber e cobrança por boleto/WhatsApp.
+- Análise de crédito mais completa; hoje o limite é validado pelo **saldo devedor** em
   aberto no momento da venda.
-- Integração fiscal real (NF-e/NFC-e/SAT) e importação de XML da nota; a entrada atual
-  é manual e o cupom é **não fiscal**.
+- Integração fiscal real (NF-e/NFC-e) e importação de XML da nota; o cupom atual é
+  **não fiscal**.
 - Rateio de frete/desconto no custo unitário dos itens da nota (hoje o custo médio usa o
   custo unitário informado).
 - TEF/pinpad para cartão, conciliação automática de adquirente e captura de parcelas.
@@ -460,7 +572,7 @@ Em produção use um PostgreSQL gerenciado, segredos fortes, HTTPS e
 - Devolução parcial de venda/compra e troca de mercadoria.
 - Relatórios exportáveis (PDF/Excel), sangria com aprovação e turnos.
 - Rate limiting/login lockout e política de senha mais rígida.
-- Testes E2E de navegador (Playwright) e pipeline de CI/CD.
+- Testes E2E de navegador (Playwright).
 
 ## Licença e direitos
 

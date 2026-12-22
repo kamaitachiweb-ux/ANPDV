@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Lint, testes e build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Clona o repositório
+        uses: actions/checkout@v4
+
+      - name: Instala o Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Instala as dependências
+        run: |
+          npm ci
+          npm --prefix backend ci
+          npm --prefix frontend ci
+
+      - name: Gera o Prisma Client
+        run: npm --prefix backend run db:generate
+
+      - name: Testes (backend)
+        run: npm --prefix backend run test
+
+      - name: Verifica os tipos (backend)
+        run: npm --prefix backend run typecheck
+
+      - name: Lint (frontend)
+        run: npm --prefix frontend run lint
+
+      - name: Verifica os tipos (frontend)
+        run: npm --prefix frontend exec tsc --noEmit
+
+      - name: Build (frontend)
+        run: npm --prefix frontend run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:4000/api
